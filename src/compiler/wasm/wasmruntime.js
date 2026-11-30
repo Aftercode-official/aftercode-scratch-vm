@@ -5,6 +5,7 @@
  * Aftercode WASM Runtime
  *
  * Manages WebAssembly compilation, instantiation and caching.
+ * Supports both synchronous and asynchronous execution.
  * Returns undefined when WASM cannot execute an operation,
  * allowing the caller to fall back to JavaScript.
  */
@@ -15,6 +16,9 @@ class WASMRuntime {
     constructor () {
         /** @type {Map<string, Promise<Function>>} */
         this.moduleCache = new Map();
+
+        /** @type {Map<string, Function>} */
+        this.syncModuleCache = new Map();
 
         this.enabled = true;
     }
@@ -27,7 +31,9 @@ class WASMRuntime {
         return (
             typeof WebAssembly !== 'undefined' &&
             typeof WebAssembly.compile === 'function' &&
-            typeof WebAssembly.instantiate === 'function'
+            typeof WebAssembly.instantiate === 'function' &&
+            typeof WebAssembly.Module === 'function' &&
+            typeof WebAssembly.Instance === 'function'
         );
     }
 
@@ -40,9 +46,74 @@ class WASMRuntime {
     }
 
     /**
-     * Compile and instantiate a binary operation.
-     * Compiled functions are cached for reuse.
+     * Generate and compile a WASM function synchronously.
+     * @param {string} opcode
+     * @returns {Function|undefined}
+     */
+    getFunctionSync (opcode) {
+        if (!this.isSupported()) {
+            return undefined;
+        }
+
+        if (this.syncModuleCache.has(opcode)) {
+            return this.syncModuleCache.get(opcode);
+        }
+
+        try {
+            const bytes = generateBinaryOperation(opcode);
+
+            if (!bytes || !WebAssembly.validate(bytes)) {
+                return undefined;
+            }
+
+            const module = new WebAssembly.Module(bytes);
+            const instance = new WebAssembly.Instance(module);
+
+            const run = instance.exports.run;
+
+            if (typeof run !== 'function') {
+                return undefined;
+            }
+
+            this.syncModuleCache.set(opcode, run);
+
+            return run;
+        } catch (error) {
+            return undefined;
+        }
+    }
+
+    /**
+     * Execute a numeric operation synchronously.
      *
+     * Only accepts actual JavaScript numbers.
+     * Other values must use the JavaScript fallback.
+     *
+     * @param {string} opcode
+     * @param {*} left
+     * @param {*} right
+     * @returns {number|undefined}
+     */
+    runBinaryOperationSync (opcode, left, right) {
+        if (!this.enabled || typeof left !== 'number' || typeof right !== 'number') {
+            return undefined;
+        }
+
+        const run = this.getFunctionSync(opcode);
+
+        if (!run) {
+            return undefined;
+        }
+
+        try {
+            return run(left, right);
+        } catch (error) {
+            return undefined;
+        }
+    }
+
+    /**
+     * Compile and instantiate a binary operation asynchronously.
      * @param {string} opcode
      * @returns {Promise<Function>}
      */
@@ -86,8 +157,7 @@ class WASMRuntime {
     }
 
     /**
-     * Execute a binary numeric operation.
-     *
+     * Execute a binary numeric operation asynchronously.
      * @param {string} opcode
      * @param {number} left
      * @param {number} right
@@ -100,7 +170,6 @@ class WASMRuntime {
 
         try {
             const run = await this.getFunction(opcode);
-
             return run(left, right);
         } catch (error) {
             return undefined;
@@ -108,12 +177,12 @@ class WASMRuntime {
     }
 
     /**
-     * Clear the compiled module cache.
+     * Clear all compiled function caches.
      */
     clearCache () {
         this.moduleCache.clear();
+        this.syncModuleCache.clear();
     }
 }
 
 module.exports = WASMRuntime;
-          
