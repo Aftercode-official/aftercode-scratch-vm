@@ -38,6 +38,36 @@ test('WASM runtime', async t => {
         'WASM division'
     );
 
+    t.equal(
+        runtime.runBinaryOperationSync(InputOpcode.OP_ADD, 10, 5),
+        15,
+        'Synchronous WASM addition'
+    );
+
+    t.equal(
+        runtime.runBinaryOperationSync(InputOpcode.OP_SUBTRACT, 10, 5),
+        5,
+        'Synchronous WASM subtraction'
+    );
+
+    t.equal(
+        runtime.runBinaryOperationSync(InputOpcode.OP_MULTIPLY, 10, 5),
+        50,
+        'Synchronous WASM multiplication'
+    );
+
+    t.equal(
+        runtime.runBinaryOperationSync(InputOpcode.OP_DIVIDE, 10, 5),
+        2,
+        'Synchronous WASM division'
+    );
+
+    t.equal(
+        runtime.runBinaryOperationSync(InputOpcode.OP_ADD, '10', 5),
+        undefined,
+        'Non-number operands use JavaScript fallback'
+    );
+    
     const firstFunction = await runtime.getFunction(InputOpcode.OP_ADD);
     const secondFunction = await runtime.getFunction(InputOpcode.OP_ADD);
 
