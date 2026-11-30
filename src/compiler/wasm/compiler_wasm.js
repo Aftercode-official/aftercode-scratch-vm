@@ -2,8 +2,8 @@
 // @ts-check
 
 const test = require('tap').test;
-const WASMRuntime = require('../../src/compiler/wasm/wasmruntime');
-const {InputOpcode} = require('../../src/compiler/enums');
+const WASMRuntime = require('./wasmruntime');
+const {InputOpcode} = require('../enums');
 
 test('WASM runtime', async t => {
     const runtime = new WASMRuntime();
