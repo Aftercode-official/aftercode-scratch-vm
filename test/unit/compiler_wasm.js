@@ -637,7 +637,7 @@ test('JSGenerator with real WASM runtime', t => {
             t.equal(actual, expected, `Real WASM ${name}`);
         }
     }
- // Test WASM input evaluation order and single evaluation.
+    // Test WASM input evaluation order and single evaluation.
     const evaluationOrder = [];
 
     const orderedInputs = [0, 1, 2].map(index =>
@@ -705,5 +705,5 @@ test('JSGenerator with real WASM runtime', t => {
 
     runtime.wasmOptions.enabled = true;
                 
-  t.end();
+    t.end();
 });
