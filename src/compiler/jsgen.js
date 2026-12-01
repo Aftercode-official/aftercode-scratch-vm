@@ -393,7 +393,6 @@ class JSGenerator {
             return compileCall(args, util) || '';
         }
 
-        
         case InputOpcode.CONSTANT:
             if (block.isAlwaysType(InputType.NUMBER_NAN)) {
                 if (typeof node.value !== 'number' || !Number.isNaN(node.value)) {
