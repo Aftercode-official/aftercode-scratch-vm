@@ -640,3 +640,70 @@ test('JSGenerator with real WASM runtime', t => {
 
     t.end();
 });
+    // Test WASM input evaluation order and single evaluation.
+    const evaluationOrder = [];
+
+    const orderedInputs = [0, 1, 2].map(index =>
+        new IntermediateInput(
+            InputOpcode.PROCEDURE_ARGUMENT,
+            InputType.NUMBER,
+            {index}
+        )
+    );
+
+    const orderedAddition = new IntermediateInput(
+        InputOpcode.OP_ADD,
+        InputType.NUMBER,
+        {
+            left: orderedInputs[0],
+            right: new IntermediateInput(
+                InputOpcode.OP_MULTIPLY,
+                InputType.NUMBER,
+                {
+                    left: orderedInputs[1],
+                    right: orderedInputs[2]
+                }
+            )
+        }
+    );
+
+    const orderedExpression = generator.descendInput(orderedAddition);
+    const orderedContext = {runtime};
+
+    for (let index = 0; index < 3; index++) {
+        Object.defineProperty(orderedContext, `p${index}`, {
+            get: () => {
+                evaluationOrder.push(index);
+                return index + 2;
+            }
+        });
+    }
+
+    t.equal(
+        vm.runInNewContext(orderedExpression, orderedContext),
+        14,
+        'WASM evaluates nested dynamic inputs correctly'
+    );
+
+    t.same(
+        evaluationOrder,
+        [0, 1, 2],
+        'WASM evaluates dynamic inputs once from left to right'
+    );
+
+    evaluationOrder.length = 0;
+    runtime.wasmOptions.enabled = false;
+
+    t.equal(
+        vm.runInNewContext(orderedExpression, orderedContext),
+        14,
+        'JavaScript fallback evaluates nested inputs correctly'
+    );
+
+    t.same(
+        evaluationOrder,
+        [0, 1, 2],
+        'JavaScript fallback evaluates inputs once from left to right'
+    );
+
+    runtime.wasmOptions.enabled = true;
