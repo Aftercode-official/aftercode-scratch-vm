@@ -93,7 +93,29 @@ test('WASM runtime', async t => {
         undefined,
         'Unsupported operation falls back'
     );
+        t.equal(
+        runtime.runExpressionSync(null, []),
+        undefined,
+        'Invalid expression uses JavaScript fallback'
+    );
 
+    t.equal(
+        runtime.runExpressionSync({}, []),
+        undefined,
+        'Expression without inputs uses JavaScript fallback'
+    );
+
+    t.equal(
+        runtime.runExpressionSync({inputs: []}, [1]),
+        undefined,
+        'Mismatched input count uses JavaScript fallback'
+    );
+
+    t.equal(
+        runtime.runExpressionSync({inputs: [0]}, ['10']),
+        undefined,
+        'Non-number expression input uses JavaScript fallback'
+    );
     t.end();
 });
 
