@@ -355,7 +355,7 @@ test('JSGenerator with real WASM runtime', t => {
     const nanResult = vm.runInNewContext(nanExpression, {
         runtime,
         p0: NaN,
-        toNotNaN: value => Number.isNaN(value) ? 0 : value
+        toNotNaN: value => (Number.isNaN(value) ? 0 : value)
     });
 
     t.equal(
