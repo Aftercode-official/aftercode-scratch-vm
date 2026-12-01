@@ -341,17 +341,23 @@ test('JSGenerator with real WASM runtime', t => {
     ];
 
     for (const [opcode, leftValue, rightValue, expected, name] of specialValues) {
-        const specialLeft = new IntermediateInput(
-            InputOpcode.CONSTANT,
-            InputType.NUMBER,
-            {value: leftValue}
-        );
+    const leftType = Number.isNaN(leftValue) ?
+        InputType.NUMBER_NAN : InputType.NUMBER;
 
-        const specialRight = new IntermediateInput(
-            InputOpcode.CONSTANT,
-            InputType.NUMBER,
-            {value: rightValue}
-        );
+    const rightType = Number.isNaN(rightValue) ?
+        InputType.NUMBER_NAN : InputType.NUMBER;
+
+    const specialLeft = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        leftType,
+        {value: leftValue}
+    );
+
+    const specialRight = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        rightType,
+        {value: rightValue}
+    );
 
         const specialBlock = new IntermediateInput(
             opcode,
