@@ -195,6 +195,47 @@ test('JSGenerator WASM integration', t => {
         );
     }
 
+        const sqrtInput = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        InputType.NUMBER,
+        {value: 9}
+    );
+
+    const sqrtBlock = new IntermediateInput(
+        InputOpcode.OP_SQRT,
+        InputType.NUMBER,
+        {value: sqrtInput}
+    );
+
+    t.equal(
+        vm.runInNewContext(generator.descendInput(sqrtBlock), {runtime}),
+        3,
+        'SQRT uses JavaScript fallback'
+    );
+
+    const sinInput = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        InputType.NUMBER,
+        {value: 30}
+    );
+
+    const sinBlock = new IntermediateInput(
+        InputOpcode.OP_SIN,
+        InputType.NUMBER,
+        {value: sinInput}
+    );
+
+    t.equal(
+        vm.runInNewContext(generator.descendInput(sinBlock), {runtime}),
+        0.5,
+        'SIN uses JavaScript fallback'
+    );
+
+    t.equal(
+        wasmCalls,
+        5,
+        'Unsupported operations do not call WASM'
+    );
     t.equal(wasmCalls, 5, 'All four operations called WASM');
     runtime.wasmOptions.enabled = false;
 
