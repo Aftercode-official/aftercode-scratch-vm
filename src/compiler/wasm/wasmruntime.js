@@ -9,10 +9,7 @@
  * allowing the caller to fall back to JavaScript.
  */
 
-const {
-    generateBinaryOperation,
-    generateExpression
-} = require('./wasmgen');
+const {generateBinaryOperation} = require('./wasmgen');
 
 class WASMRuntime {
     constructor () {
@@ -113,7 +110,6 @@ class WASMRuntime {
             return void 0;
         }
     }
-
     
     /**
      * Generate and compile a WASM expression synchronously.
