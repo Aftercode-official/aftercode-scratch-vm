@@ -6,6 +6,8 @@ on:
   push:
     paths:
       - "src/compiler/wasm/**"
+      - "src/compiler/jsgen.js"
+      - "src/engine/runtime.js"
       - "test/unit/compiler_wasm.js"
       - ".github/workflows/wasm-test.yml"
 
