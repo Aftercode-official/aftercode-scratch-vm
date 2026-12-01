@@ -1,4 +1,3 @@
-
 // @ts-check
 
 /**
@@ -55,7 +54,7 @@ const validate = bytes => {
  * @param {BufferSource} bytes
  * @returns {Promise<WebAssembly.Module>}
  */
-const compile = async bytes => {
+const compile = bytes => {
     const wasm = getWebAssembly();
 
     if (!wasm) {
@@ -71,7 +70,7 @@ const compile = async bytes => {
  * @param {WebAssembly.Imports} [imports]
  * @returns {Promise<WebAssembly.Instance>}
  */
-const instantiate = async (module, imports = {}) => {
+const instantiate = (module, imports = {}) => {
     const wasm = getWebAssembly();
 
     if (!wasm) {
