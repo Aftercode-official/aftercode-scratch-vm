@@ -157,7 +157,7 @@ test('JSGenerator WASM integration', t => {
         [InputOpcode.OP_DIVIDE, '/', 'division']
     ];
 
-    for (const [opcode, operator, name] of operations) {
+    for (const [opcode, , name] of operations) {
         const operationBlock = new IntermediateInput(
             opcode,
             InputType.NUMBER,
@@ -204,7 +204,7 @@ test('JSGenerator WASM integration', t => {
 
     t.end();
 });
-    test('JSGenerator with real WASM runtime', t => {
+test('JSGenerator with real WASM runtime', t => {
     const wasmRuntime = new WASMRuntime();
 
     if (!wasmRuntime.isSupported()) {
