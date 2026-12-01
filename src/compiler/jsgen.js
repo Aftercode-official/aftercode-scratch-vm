@@ -762,7 +762,7 @@ class JSGenerator {
             return `(Math.round(Math.sin((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`;
         case InputOpcode.OP_SQRT:
             return `Math.sqrt(${this.descendInput(node.value)})`;
-         case InputOpcode.OP_SUBTRACT:
+        case InputOpcode.OP_SUBTRACT:
             return this.descendBinaryOperation(block, '-');
         case InputOpcode.OP_TAN:
             return `tan(${this.descendInput(node.value)})`;
