@@ -66,7 +66,6 @@ test('WASM runtime', async t => {
         undefined,
         'Non-number operands use JavaScript fallback'
     );
-    
     const firstFunction = await runtime.getFunction(InputOpcode.OP_ADD);
     const secondFunction = await runtime.getFunction(InputOpcode.OP_ADD);
 
