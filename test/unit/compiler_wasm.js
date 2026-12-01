@@ -150,7 +150,7 @@ test('JSGenerator WASM integration', t => {
 
     t.equal(wasmCalls, 1, 'WASM was called exactly once');
 
-       const operations = [
+    const operations = [
         [InputOpcode.OP_ADD, '+', 'addition'],
         [InputOpcode.OP_SUBTRACT, '-', 'subtraction'],
         [InputOpcode.OP_MULTIPLY, '*', 'multiplication'],
