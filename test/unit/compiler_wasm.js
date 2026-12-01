@@ -203,7 +203,7 @@ test('JSGenerator WASM integration', t => {
     );
 
     t.end();
-
+});
     test('JSGenerator with real WASM runtime', t => {
     const wasmRuntime = new WASMRuntime();
 
@@ -265,5 +265,4 @@ test('JSGenerator WASM integration', t => {
     }
 
     t.end();
-});
 });
