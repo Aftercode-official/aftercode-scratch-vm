@@ -95,9 +95,6 @@ test('WASM runtime', async t => {
     );
 
     t.end();
-
-   
-    t.end();
 });
 
 test('JSGenerator WASM integration', t => {
