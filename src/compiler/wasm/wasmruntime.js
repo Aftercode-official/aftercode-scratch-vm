@@ -43,7 +43,7 @@ class WASMRuntime {
     setEnabled (enabled) {
         this.enabled = Boolean(enabled);
     }
-
+    
     /**
      * Generate and compile a WASM function synchronously.
      * @param {string} opcode
