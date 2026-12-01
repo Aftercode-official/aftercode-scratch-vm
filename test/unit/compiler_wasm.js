@@ -323,8 +323,8 @@ test('JSGenerator WASM integration', t => {
             expected,
             `${name} uses JavaScript fallback`
         );
-    }
-        // Test extendable operations with zero and one operand.
+    }    
+    // Test extendable operations with zero and one operand.
     for (const [opcode, name] of extendableOperations) {
         const emptyBlock = new IntermediateInput(
             opcode,
