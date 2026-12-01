@@ -93,7 +93,7 @@ test('WASM runtime', async t => {
         undefined,
         'Unsupported operation falls back'
     );
-        t.equal(
+    t.equal(
         runtime.runExpressionSync(null, []),
         undefined,
         'Invalid expression uses JavaScript fallback'
@@ -323,7 +323,7 @@ test('JSGenerator with real WASM runtime', t => {
 
     const generatedNestedExpression = generator.descendInput(nestedExpression);
 
-        t.equal(
+    t.equal(
         vm.runInNewContext(generatedNestedExpression, {
             runtime,
             p0: 7
@@ -340,24 +340,24 @@ test('JSGenerator with real WASM runtime', t => {
         [InputOpcode.OP_DIVIDE, -1, 0, -Infinity, 'Division by negative numerator and zero']
     ];
 
-    for (const [opcode, leftValue, rightValue, expected, name] of specialValues) {
-    const leftType = Number.isNaN(leftValue) ?
-        InputType.NUMBER_NAN : InputType.NUMBER;
+       for (const [opcode, leftValue, rightValue, expected, name] of specialValues) {
+        const leftType = Number.isNaN(leftValue) ?
+            InputType.NUMBER_NAN : InputType.NUMBER;
 
-    const rightType = Number.isNaN(rightValue) ?
-        InputType.NUMBER_NAN : InputType.NUMBER;
+        const rightType = Number.isNaN(rightValue) ?
+            InputType.NUMBER_NAN : InputType.NUMBER;
 
-    const specialLeft = new IntermediateInput(
-        InputOpcode.CONSTANT,
-        leftType,
-        {value: leftValue}
-    );
+        const specialLeft = new IntermediateInput(
+            InputOpcode.CONSTANT,
+            leftType,
+            {value: leftValue}
+        );
 
-    const specialRight = new IntermediateInput(
-        InputOpcode.CONSTANT,
-        rightType,
-        {value: rightValue}
-    );
+        const specialRight = new IntermediateInput(
+            InputOpcode.CONSTANT,
+            rightType,
+            {value: rightValue}
+        );
 
         const specialBlock = new IntermediateInput(
             opcode,
