@@ -258,6 +258,45 @@ class JSGenerator {
     }
 
     /**
+     * Compile a binary numeric operation with optional WASM acceleration.
+     * Falls back to the original JavaScript operation when WASM is unavailable.
+     *
+     * @param {IntermediateInput} block
+     * @param {string} operator
+     * @returns {string}
+     */
+    descendBinaryOperation (block, operator) {
+        const node = block.inputs;
+        const left = this.descendInput(node.left);
+        const right = this.descendInput(node.right);
+
+        // Only use WASM when both inputs are guaranteed to be numbers.
+        if (
+            !node.left.isAlwaysType(InputType.NUMBER) ||
+            !node.right.isAlwaysType(InputType.NUMBER)
+        ) {
+            return `(${left} ${operator} ${right})`;
+        }
+
+        const opcode = JSON.stringify(block.opcode);
+
+        // Evaluate each input exactly once.
+        return `((left, right) => {
+            const wasm = runtime.wasmOptions &&
+                runtime.wasmOptions.enabled &&
+                runtime.wasmRuntime;
+
+            const result = wasm
+                ? wasm.runBinaryOperationSync(${opcode}, left, right)
+                : undefined;
+
+            return result === undefined
+                ? (left ${operator} right)
+                : result;
+        })(${left}, ${right})`;
+    }
+    
+    /**
      * @param {IntermediateInput} block Input node to compile.
      * @returns {string} Compiled input.
      */
