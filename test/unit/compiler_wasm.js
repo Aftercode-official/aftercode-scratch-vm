@@ -323,7 +323,7 @@ test('JSGenerator WASM integration', t => {
             expected,
             `${name} uses JavaScript fallback`
         );
-        }
+    }
             
     t.equal(
         wasmCalls,
