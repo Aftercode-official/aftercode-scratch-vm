@@ -174,7 +174,6 @@ test('JSGenerator WASM integration', t => {
     }
 
     t.equal(wasmCalls, 5, 'All four operations called WASM');
-    
     runtime.wasmOptions.enabled = false;
 
     t.equal(
