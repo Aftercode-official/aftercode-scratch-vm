@@ -652,8 +652,8 @@ class JSGenerator {
             return `Math.abs(${this.descendInput(node.value)})`;
         case InputOpcode.OP_ACOS:
             return `((Math.acos(${this.descendInput(node.value)}) * 180) / Math.PI)`;
-        case InputOpcode.OP_ADD:
-            return `(${this.descendInput(node.left)} + ${this.descendInput(node.right)})`;
+                case InputOpcode.OP_ADD:
+            return this.descendBinaryOperation(block, '+');
         case InputOpcode.OP_AND:
             return `(${this.descendInput(node.left)} && ${this.descendInput(node.right)})`;
         case InputOpcode.OP_ASIN:
@@ -666,8 +666,8 @@ class JSGenerator {
             return `(${this.descendInput(node.string)}.toLowerCase().indexOf(${this.descendInput(node.contains)}.toLowerCase()) !== -1)`;
         case InputOpcode.OP_COS:
             return `(Math.round(Math.cos((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`;
-        case InputOpcode.OP_DIVIDE:
-            return `(${this.descendInput(node.left)} / ${this.descendInput(node.right)})`;
+               case InputOpcode.OP_DIVIDE:
+            return this.descendBinaryOperation(block, '/');
         case InputOpcode.OP_EQUALS: {
             const left = node.left;
             const right = node.right;
@@ -743,7 +743,7 @@ class JSGenerator {
             this.descendedIntoModulo = true;
             return `mod(${this.descendInput(node.left)}, ${this.descendInput(node.right)})`;
         case InputOpcode.OP_MULTIPLY:
-            return `(${this.descendInput(node.left)} * ${this.descendInput(node.right)})`;
+            return this.descendBinaryOperation(block, '*');
         case InputOpcode.OP_NOT:
             return `!${this.descendInput(node.operand)}`;
         case InputOpcode.OP_OR:
@@ -762,8 +762,8 @@ class JSGenerator {
             return `(Math.round(Math.sin((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`;
         case InputOpcode.OP_SQRT:
             return `Math.sqrt(${this.descendInput(node.value)})`;
-        case InputOpcode.OP_SUBTRACT:
-            return `(${this.descendInput(node.left)} - ${this.descendInput(node.right)})`;
+         case InputOpcode.OP_SUBTRACT:
+            return this.descendBinaryOperation(block, '-');
         case InputOpcode.OP_TAN:
             return `tan(${this.descendInput(node.value)})`;
         case InputOpcode.OP_POW_10:
