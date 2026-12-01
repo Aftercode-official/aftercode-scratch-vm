@@ -332,6 +332,38 @@ test('JSGenerator with real WASM runtime', t => {
         'Real WASM supports nested expressions with dynamic inputs'
     );
 
+    
+    const nanInput = new IntermediateInput(
+        InputOpcode.PROCEDURE_ARGUMENT,
+        InputType.NUMBER_OR_NAN,
+        {index: 0}
+    );
+
+    const castNanInput = nanInput.toType(InputType.NUMBER);
+
+    const nanAddition = new IntermediateInput(
+        InputOpcode.OP_ADD,
+        InputType.NUMBER_OR_NAN,
+        {
+            left: castNanInput,
+            right: five
+        }
+    );
+
+    const nanExpression = generator.descendInput(nanAddition);
+
+    const nanResult = vm.runInNewContext(nanExpression, {
+        runtime,
+        p0: NaN,
+        toNotNaN: value => Number.isNaN(value) ? 0 : value
+    });
+
+    t.equal(
+        nanResult,
+        5,
+        'Real WASM converts dynamic NaN to zero before addition'
+    );
+    
     const specialValues = [
         [InputOpcode.OP_ADD, NaN, 1, NaN, 'NaN addition'],
         [InputOpcode.OP_ADD, Infinity, 1, Infinity, 'Infinity addition'],
