@@ -369,6 +369,7 @@ test('JSGenerator with real WASM runtime', t => {
         [InputOpcode.OP_ADD, Infinity, 1, Infinity, 'Infinity addition'],
         [InputOpcode.OP_MULTIPLY, -0, 1, -0, 'Negative zero multiplication'],
         [InputOpcode.OP_DIVIDE, 1, 0, Infinity, 'Division by positive zero'],
+        [InputOpcode.OP_DIVIDE, 1, -0, -Infinity, 'Division by negative zero'],
         [InputOpcode.OP_DIVIDE, -1, 0, -Infinity, 'Division by negative numerator and zero']
     ];
 
