@@ -95,4 +95,79 @@ test('WASM runtime', async t => {
     );
 
     t.end();
+
+    test('JSGenerator WASM integration', t => {
+    let wasmCalls = 0;
+
+    const runtime = {
+        debug: false,
+        wasmOptions: {
+            enabled: true
+        },
+        wasmRuntime: {
+            runBinaryOperationSync: (opcode, left, right) => {
+                wasmCalls++;
+                return 999;
+            }
+        }
+    };
+
+    const script = {
+        isWarp: false,
+        isProcedure: false,
+        warpTimer: false
+    };
+
+    const target = {runtime};
+
+    const generator = new JSGenerator(script, {}, target);
+
+    const left = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        InputType.NUMBER,
+        {value: 10}
+    );
+
+    const right = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        InputType.NUMBER,
+        {value: 5}
+    );
+
+    const block = new IntermediateInput(
+        InputOpcode.OP_ADD,
+        InputType.NUMBER,
+        {left, right}
+    );
+
+    const expression = generator.descendBinaryOperation(block, '+');
+
+    t.equal(
+        vm.runInNewContext(expression, {runtime}),
+        999,
+        'Generated JavaScript calls WASM'
+    );
+
+    t.equal(wasmCalls, 1, 'WASM was called exactly once');
+
+    runtime.wasmOptions.enabled = false;
+
+    t.equal(
+        vm.runInNewContext(expression, {runtime}),
+        15,
+        'JavaScript fallback works when WASM is disabled'
+    );
+
+    t.equal(wasmCalls, 1, 'Disabled WASM is not called again');
+
+    runtime.wasmOptions.enabled = true;
+    runtime.wasmRuntime.runBinaryOperationSync = () => undefined;
+
+    t.equal(
+        vm.runInNewContext(expression, {runtime}),
+        15,
+        'JavaScript fallback works when WASM returns undefined'
+    );
+
+    t.end();
 });
