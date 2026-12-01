@@ -203,4 +203,67 @@ test('JSGenerator WASM integration', t => {
     );
 
     t.end();
+
+    test('JSGenerator with real WASM runtime', t => {
+    const wasmRuntime = new WASMRuntime();
+
+    if (!wasmRuntime.isSupported()) {
+        t.pass('WebAssembly is unavailable; runtime can fall back.');
+        t.end();
+        return;
+    }
+
+    const runtime = {
+        debug: false,
+        wasmOptions: {
+            enabled: true
+        },
+        wasmRuntime
+    };
+
+    const script = {
+        isWarp: false,
+        isProcedure: false,
+        warpTimer: false
+    };
+
+    const generator = new JSGenerator(script, {}, {runtime});
+
+    const left = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        InputType.NUMBER,
+        {value: 10}
+    );
+
+    const right = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        InputType.NUMBER,
+        {value: 5}
+    );
+
+    const operations = [
+        [InputOpcode.OP_ADD, 15, 'addition'],
+        [InputOpcode.OP_SUBTRACT, 5, 'subtraction'],
+        [InputOpcode.OP_MULTIPLY, 50, 'multiplication'],
+        [InputOpcode.OP_DIVIDE, 2, 'division']
+    ];
+
+    for (const [opcode, expected, name] of operations) {
+        const block = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {left, right}
+        );
+
+        const expression = generator.descendInput(block);
+
+        t.equal(
+            vm.runInNewContext(expression, {runtime}),
+            expected,
+            `Real WASM ${name}`
+        );
+    }
+
+    t.end();
+});
 });
