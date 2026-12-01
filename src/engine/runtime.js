@@ -518,14 +518,14 @@ class Runtime extends EventEmitter {
         };
 
        this.compilerOptions = {
-    enabled: true,
-    warpTimer: false
-};
+           enabled: true,
+           warpTimer: false
+       };
 
-this.wasmRuntime = new WASMRuntime();
-this.wasmOptions = {
-    enabled: true
-};
+       this.wasmRuntime = new WASMRuntime();
+       this.wasmOptions = {
+           enabled: true
+       };
 
         this.debug = false;
 
