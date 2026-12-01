@@ -6,6 +6,7 @@ const JSGenerator = require('../../src/compiler/jsgen');
 const {IntermediateInput} = require('../../src/compiler/intermediate');
 const {InputOpcode, InputType} = require('../../src/compiler/enums');
 const vm = require('vm');
+const MathUtil = require('../../src/util/math-util');
 
 test('WASM runtime', async t => {
     const runtime = new WASMRuntime();
@@ -195,40 +196,98 @@ test('JSGenerator WASM integration', t => {
         );
     }
 
-    const sqrtInput = new IntermediateInput(
-        InputOpcode.CONSTANT,
+    
+    const fallbackOperations = [
+        [InputOpcode.OP_ABS, -4, 4, 'ABS'],
+        [InputOpcode.OP_CEILING, 1.2, 2, 'CEILING'],
+        [InputOpcode.OP_COS, 60, 0.5, 'COS'],
+        [InputOpcode.OP_FLOOR, 1.8, 1, 'FLOOR'],
+        [InputOpcode.OP_POW_E, 1, Math.E, 'POW_E'],
+        [InputOpcode.OP_LOG_E, Math.E, 1, 'LOG_E'],
+        [InputOpcode.OP_LOG_10, 100, 2, 'LOG_10'],
+        [InputOpcode.OP_ROUND, 1.5, 2, 'ROUND'],
+        [InputOpcode.OP_SQRT, 9, 3, 'SQRT'],
+        [InputOpcode.OP_SIN, 30, 0.5, 'SIN'],
+        [InputOpcode.OP_POW_10, 3, 1000, 'POW_10'],
+        [InputOpcode.OP_ASIN, 0.5, 30, 'ASIN'],
+        [InputOpcode.OP_ACOS, 0.5, 60, 'ACOS'],
+        [InputOpcode.OP_ATAN, 1, 45, 'ATAN']
+    ];
+
+    for (const [opcode, value, expected, name] of fallbackOperations) {
+        const input = new IntermediateInput(
+            InputOpcode.CONSTANT,
+            InputType.NUMBER,
+            {value}
+        );
+
+        const operationBlock = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {value: input}
+        );
+
+        const result = vm.runInNewContext(
+            generator.descendInput(operationBlock),
+            {runtime}
+        );
+
+        t.ok(
+            Math.abs(result - expected) < 1e-10,
+            `${name} uses JavaScript fallback`
+        );
+    }
+
+    const modBlock = new IntermediateInput(
+        InputOpcode.OP_MOD,
         InputType.NUMBER,
-        {value: 9}
+        {
+            left: new IntermediateInput(
+                InputOpcode.CONSTANT,
+                InputType.NUMBER,
+                {value: -5}
+            ),
+            right: new IntermediateInput(
+                InputOpcode.CONSTANT,
+                InputType.NUMBER,
+                {value: 3}
+            )
+        }
     );
 
-    const sqrtBlock = new IntermediateInput(
-        InputOpcode.OP_SQRT,
+    const modResult = vm.runInNewContext(
+        generator.descendInput(modBlock),
+        {
+            runtime,
+            mod: (n, modulus) => {
+                let result = n % modulus;
+                if (result / modulus < 0) result += modulus;
+                return result;
+            }
+        }
+    );
+
+    t.equal(modResult, 1, 'MOD uses Scratch JavaScript fallback');
+
+    const tanBlock = new IntermediateInput(
+        InputOpcode.OP_TAN,
         InputType.NUMBER,
-        {value: sqrtInput}
+        {
+            value: new IntermediateInput(
+                InputOpcode.CONSTANT,
+                InputType.NUMBER,
+                {value: 45}
+            )
+        }
     );
 
     t.equal(
-        vm.runInNewContext(generator.descendInput(sqrtBlock), {runtime}),
-        3,
-        'SQRT uses JavaScript fallback'
-    );
-
-    const sinInput = new IntermediateInput(
-        InputOpcode.CONSTANT,
-        InputType.NUMBER,
-        {value: 30}
-    );
-
-    const sinBlock = new IntermediateInput(
-        InputOpcode.OP_SIN,
-        InputType.NUMBER,
-        {value: sinInput}
-    );
-
-    t.equal(
-        vm.runInNewContext(generator.descendInput(sinBlock), {runtime}),
-        0.5,
-        'SIN uses JavaScript fallback'
+        vm.runInNewContext(
+            generator.descendInput(tanBlock),
+            {runtime, tan: MathUtil.tan}
+        ),
+        1,
+        'TAN uses Scratch JavaScript fallback'
     );
 
     t.equal(
@@ -236,7 +295,6 @@ test('JSGenerator WASM integration', t => {
         5,
         'Unsupported operations do not call WASM'
     );
-    t.equal(wasmCalls, 5, 'All four operations called WASM');
     runtime.wasmOptions.enabled = false;
 
     t.equal(
