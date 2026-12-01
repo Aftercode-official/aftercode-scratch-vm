@@ -186,7 +186,10 @@ test('JSGenerator WASM integration', t => {
     t.equal(wasmCalls, 5, 'Disabled WASM is not called again');
 
     runtime.wasmOptions.enabled = true;
-    runtime.wasmRuntime.runBinaryOperationSync = () => undefined;
+    runtime.wasmRuntime.runBinaryOperationSync = () => {
+        wasmCalls++;
+        return undefined;
+    };
 
     t.equal(
         vm.runInNewContext(expression, {runtime}),
@@ -196,8 +199,8 @@ test('JSGenerator WASM integration', t => {
 
     t.equal(
         wasmCalls,
-        5,
-        'WASM is not called after returning undefined'
+        6,
+        'WASM was called but JavaScript fallback was used'
     );
 
     t.end();
