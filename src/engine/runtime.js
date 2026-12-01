@@ -5,6 +5,9 @@ const uuid = require('uuid');
 const ArgumentType = require('../extension-support/argument-type');
 const Blocks = require('./blocks');
 const BlocksRuntimeCache = require('./blocks-runtime-cache');
+
+const WASMRuntime = require('../compiler/wasm/wasmruntime');
+
 const BlockType = require('../extension-support/block-type');
 const Profiler = require('./profiler');
 const Sequencer = require('./sequencer');
@@ -514,10 +517,15 @@ class Runtime extends EventEmitter {
             penTiling: false
         };
 
-        this.compilerOptions = {
-            enabled: true,
-            warpTimer: false
-        };
+       this.compilerOptions = {
+    enabled: true,
+    warpTimer: false
+};
+
+this.wasmRuntime = new WASMRuntime();
+this.wasmOptions = {
+    enabled: true
+};
 
         this.debug = false;
 
