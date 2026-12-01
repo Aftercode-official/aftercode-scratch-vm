@@ -156,18 +156,17 @@ class WASMRuntime {
      * @param {number[]} values
      * @returns {number|undefined}
      */
-    runExpressionSync (expression, values) {
-       if (
-           !this.enabled ||
-           !expression ||
-           !Array.isArray(expression.inputs) ||
-           !Array.isArray(values) ||
-           values.length !== expression.inputs.length ||
-           !values.every(value => typeof value === 'number')
-       ) {
-           return void 0;
-       }
-
+        runExpressionSync (expression, values) {
+        if (
+            !this.enabled ||
+            !expression ||
+            !Array.isArray(expression.inputs) ||
+            !Array.isArray(values) ||
+            values.length !== expression.inputs.length ||
+            !values.every(value => typeof value === 'number')
+        ) {
+            return void 0;
+        }
 
         const run = this.getExpressionFunctionSync(expression);
 
