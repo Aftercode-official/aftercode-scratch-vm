@@ -7,10 +7,6 @@ const {IntermediateInput} = require('../../src/compiler/intermediate');
 const {InputOpcode, InputType} = require('../../src/compiler/enums');
 const vm = require('vm');
 
-const path = require('path');
-const VirtualMachine = require('../../src/virtual-machine');
-const readFileToBuffer = require('../fixtures/readProjectFile').readFileToBuffer;
-
 test('WASM runtime', async t => {
     const runtime = new WASMRuntime();
 
