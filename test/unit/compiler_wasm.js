@@ -7,11 +7,6 @@ const {IntermediateInput} = require('../../src/compiler/intermediate');
 const {InputOpcode, InputType} = require('../../src/compiler/enums');
 const vm = require('vm');
 
-const Thread = require('../../src/engine/thread');
-const Runtime = require('../../src/engine/runtime');
-const Sprite = require('../../src/sprites/sprite');
-const RenderedTarget = require('../../src/sprites/rendered-target');
-
 test('WASM runtime', async t => {
     const runtime = new WASMRuntime();
 
