@@ -2,7 +2,10 @@
 
 const test = require('tap').test;
 const WASMRuntime = require('../../src/compiler/wasm/wasmruntime');
-const {InputOpcode} = require('../../src/compiler/enums');
+const JSGenerator = require('../../src/compiler/jsgen');
+const {IntermediateInput} = require('../../src/compiler/intermediate');
+const {InputOpcode, InputType} = require('../../src/compiler/enums');
+const vm = require('vm');
 
 test('WASM runtime', async t => {
     const runtime = new WASMRuntime();
