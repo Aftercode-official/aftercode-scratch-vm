@@ -96,7 +96,11 @@ test('WASM runtime', async t => {
 
     t.end();
 
-    test('JSGenerator WASM integration', t => {
+   
+    t.end();
+});
+
+test('JSGenerator WASM integration', t => {
     let wasmCalls = 0;
 
     const runtime = {
@@ -105,7 +109,7 @@ test('WASM runtime', async t => {
             enabled: true
         },
         wasmRuntime: {
-            runBinaryOperationSync: (opcode, left, right) => {
+            runBinaryOperationSync: () => {
                 wasmCalls++;
                 return 999;
             }
@@ -119,7 +123,6 @@ test('WASM runtime', async t => {
     };
 
     const target = {runtime};
-
     const generator = new JSGenerator(script, {}, target);
 
     const left = new IntermediateInput(
