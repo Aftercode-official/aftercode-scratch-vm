@@ -185,7 +185,7 @@ test('JSGenerator WASM integration', t => {
     t.equal(wasmCalls, 5, 'Disabled WASM is not called again');
 
     runtime.wasmOptions.enabled = true;
-    runExpressionSync: () => {
+    runtime.wasmRuntime.runExpressionSync = () => {
         wasmCalls++;
         return undefined;
     };
