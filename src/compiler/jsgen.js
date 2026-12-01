@@ -394,32 +394,37 @@ class JSGenerator {
         }
 
         case InputOpcode.CONSTANT:
-            if (block.isAlwaysType(InputType.NUMBER)) {
-                if (typeof node.value !== 'number') throw new Error(`JS: '${block.type}' type constant had ${typeof node.value} type value. Expected number.`);
-                if (Object.is(node.value, -0)) return '-0';
-                return node.value.toString();
-            } else if (block.isAlwaysType(InputType.BOOLEAN)) {
-                if (typeof node.value !== 'boolean') throw new Error(`JS: '${block.type}' type constant had ${typeof node.value} type value. Expected boolean.`);
-                return node.value.toString();
-            } else if (block.isAlwaysType(InputType.OBJECT)) {
-                if (typeof node.value !== 'object') throw new Error(`JS: '${block.type}' type constant had ${typeof node.value} type value. Expected object.`);
-                return `(${Cast.toString(node.value)})`;
-            } else if (block.isAlwaysType(InputType.ARRAY)) {
-                if (!Array.isArray(node.value)) throw new Error(`JS: '${block.type}' type constant had ${typeof node.value} type value. Expected array.`);
-                return `(${Cast.toString(node.value)})`;
-            } else if (block.isAlwaysType(InputType.COLOR)) {
-                if (!Array.isArray(node.value)) throw new Error(`JS: '${block.type}' type constant was not an array.`);
-                if (node.value.length !== 3) throw new Error(`JS: '${block.type}' type constant had an array of length '${node.value.length}'. Expected 3.`);
-                for (let i = 0; i < 3; i++) {
-                    if (typeof node.value[i] !== 'number') {
-                        throw new Error(`JS: '${block.type}' type constant element ${i} had a value of type '${node.value[i]}'. Expected number.`);
-                    }
-                }
-                return `[${node.value[0]},${node.value[1]},${node.value[2]}]`;
-            } else if (block.isSometimesType(InputType.STRING)) {
-                return `"${sanitize(node.value.toString())}"`;
-            } throw new Error(`JS: Unknown constant input type '${block.type}'.`);
-
+    if (block.isAlwaysType(InputType.NUMBER_NAN)) {
+        if (typeof node.value !== 'number' || !Number.isNaN(node.value)) {
+            throw new Error(`JS: '${block.type}' type constant had an invalid NaN value.`);
+        }
+        return 'NaN';
+    } else if (block.isAlwaysType(InputType.NUMBER)) {
+        if (typeof node.value !== 'number') throw new Error(`JS: '${block.type}' type constant had ${typeof node.value} type value. Expected number.`);
+        if (Object.is(node.value, -0)) return '-0';
+        return node.value.toString();
+    } else if (block.isAlwaysType(InputType.BOOLEAN)) {
+        if (typeof node.value !== 'boolean') throw new Error(`JS: '${block.type}' type constant had ${typeof node.value} type value. Expected boolean.`);
+        return node.value.toString();
+    } else if (block.isAlwaysType(InputType.OBJECT)) {
+        if (typeof node.value !== 'object') throw new Error(`JS: '${block.type}' type constant had ${typeof node.value} type value. Expected object.`);
+        return `(${Cast.toString(node.value)})`;
+    } else if (block.isAlwaysType(InputType.ARRAY)) {
+        if (!Array.isArray(node.value)) throw new Error(`JS: '${block.type}' type constant had ${typeof node.value} type value. Expected array.`);
+        return `(${Cast.toString(node.value)})`;
+    } else if (block.isAlwaysType(InputType.COLOR)) {
+        if (!Array.isArray(node.value)) throw new Error(`JS: '${block.type}' type constant was not an array.`);
+        if (node.value.length !== 3) throw new Error(`JS: '${block.type}' type constant had an array of length '${node.value.length}'. Expected 3.`);
+        for (let i = 0; i < 3; i++) {
+            if (typeof node.value[i] !== 'number') {
+                throw new Error(`JS: '${block.type}' type constant element ${i} had a value of type '${node.value[i]}'. Expected number.`);
+            }
+        }
+        return `[${node.value[0]},${node.value[1]},${node.value[2]}]`;
+    } else if (block.isSometimesType(InputType.STRING)) {
+        return `"${sanitize(node.value.toString())}"`;
+    }
+    throw new Error(`JS: Unknown constant input type '${block.type}'.`);
         case InputOpcode.PEN_PAPER_EXISTS:
             return `${PEN_EXT}._paperExists(${this.descendInput(node.paper)})`;
         case InputOpcode.PEN_PAPERS:
