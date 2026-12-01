@@ -387,3 +387,108 @@ test('JSGenerator with real WASM runtime', t => {
 
     t.end();
 });
+test('Thread.tryCompile uses WASM compiler', t => {
+    const runtime = new Runtime();
+    const sprite = new Sprite(null, runtime);
+    const target = new RenderedTarget(sprite, runtime);
+
+    runtime.targets.push(target);
+    runtime._stageTarget = target;
+
+    const blocks = target.blocks;
+
+    blocks.createBlock({
+        id: 'test_hat',
+        opcode: 'event_whenflagclicked',
+        next: 'test_say',
+        parent: null,
+        inputs: {},
+        fields: {},
+        shadow: false,
+        topLevel: true,
+        x: 0,
+        y: 0
+    });
+
+    blocks.createBlock({
+        id: 'test_say',
+        opcode: 'looks_say',
+        next: null,
+        parent: 'test_hat',
+        inputs: {
+            MESSAGE: {
+                name: 'MESSAGE',
+                block: 'test_add',
+                shadow: 'test_add'
+            }
+        },
+        fields: {},
+        shadow: false,
+        topLevel: false
+    });
+
+    blocks.createBlock({
+        id: 'test_add',
+        opcode: 'operator_add',
+        next: null,
+        parent: 'test_say',
+        inputs: {
+            NUM1: {
+                name: 'NUM1',
+                block: 'test_num1',
+                shadow: 'test_num1'
+            },
+            NUM2: {
+                name: 'NUM2',
+                block: 'test_num2',
+                shadow: 'test_num2'
+            }
+        },
+        fields: {},
+        shadow: false,
+        topLevel: false
+    });
+
+    blocks.createBlock({
+        id: 'test_num1',
+        opcode: 'math_number',
+        next: null,
+        parent: 'test_add',
+        inputs: {},
+        fields: {
+            NUM: {
+                name: 'NUM',
+                value: '10'
+            }
+        },
+        shadow: true,
+        topLevel: false
+    });
+
+    blocks.createBlock({
+        id: 'test_num2',
+        opcode: 'math_number',
+        next: null,
+        parent: 'test_add',
+        inputs: {},
+        fields: {
+            NUM: {
+                name: 'NUM',
+                value: '20'
+            }
+        },
+        shadow: true,
+        topLevel: false
+    });
+
+    const thread = new Thread('test_hat');
+    thread.target = target;
+    thread.blockContainer = blocks;
+
+    thread.tryCompile();
+
+    t.ok(thread.isCompiled, 'Thread should compile successfully');
+    t.ok(thread.generator, 'Thread should create a generator');
+
+    t.end();
+});
