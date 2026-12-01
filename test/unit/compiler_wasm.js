@@ -106,7 +106,7 @@ test('JSGenerator WASM integration', t => {
             enabled: true
         },
         wasmRuntime: {
-            runBinaryOperationSync: () => {
+            runExpressionSync: () => {
                 wasmCalls++;
                 return 999;
             }
@@ -185,7 +185,7 @@ test('JSGenerator WASM integration', t => {
     t.equal(wasmCalls, 5, 'Disabled WASM is not called again');
 
     runtime.wasmOptions.enabled = true;
-    runtime.wasmRuntime.runBinaryOperationSync = () => {
+    runExpressionSync: () => {
         wasmCalls++;
         return undefined;
     };
