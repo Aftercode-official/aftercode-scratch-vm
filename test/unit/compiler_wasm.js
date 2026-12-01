@@ -263,6 +263,51 @@ test('JSGenerator with real WASM runtime', t => {
             `Real WASM ${name}`
         );
     }
+    const dynamicInput = new IntermediateInput(
+        InputOpcode.PROCEDURE_ARGUMENT,
+        InputType.NUMBER,
+        {index: 0}
+    );
 
+    const five = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        InputType.NUMBER,
+        {value: 5}
+    );
+
+    const two = new IntermediateInput(
+        InputOpcode.CONSTANT,
+        InputType.NUMBER,
+        {value: 2}
+    );
+
+    const addition = new IntermediateInput(
+        InputOpcode.OP_ADD,
+        InputType.NUMBER,
+        {
+            left: dynamicInput,
+            right: five
+        }
+    );
+
+    const nestedExpression = new IntermediateInput(
+        InputOpcode.OP_MULTIPLY,
+        InputType.NUMBER,
+        {
+            left: addition,
+            right: two
+        }
+    );
+
+    const generatedNestedExpression = generator.descendInput(nestedExpression);
+
+    t.equal(
+        vm.runInNewContext(generatedNestedExpression, {
+            runtime,
+            p0: 7
+        }),
+        24,
+        'Real WASM supports nested expressions with dynamic inputs'
+    );
     t.end();
 });
