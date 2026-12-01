@@ -9,7 +9,10 @@
  * allowing the caller to fall back to JavaScript.
  */
 
-const {generateBinaryOperation} = require('./wasmgen');
+const {
+    generateBinaryOperation,
+    generateExpression
+} = require('./wasmgen');
 
 class WASMRuntime {
     constructor () {
@@ -106,6 +109,75 @@ class WASMRuntime {
 
         try {
             return run(left, right);
+        } catch (error) {
+            return void 0;
+        }
+    }
+
+    
+    /**
+     * Generate and compile a WASM expression synchronously.
+     * @param {{bytes: Uint8Array, inputs: Array<*>}} expression
+     * @returns {Function|undefined}
+     */
+    getExpressionFunctionSync (expression) {
+        if (!this.isSupported() || !expression || !expression.bytes) {
+            return void 0;
+        }
+
+        const key = `expression:${Array.from(expression.bytes).join(',')}`;
+
+        if (this.syncModuleCache.has(key)) {
+            return this.syncModuleCache.get(key);
+        }
+
+        try {
+            const bytes = expression.bytes;
+
+            if (!WebAssembly.validate(bytes)) {
+                return void 0;
+            }
+
+            const module = new WebAssembly.Module(bytes);
+            const instance = new WebAssembly.Instance(module);
+            const run = instance.exports.run;
+
+            if (typeof run !== 'function') {
+                return void 0;
+            }
+
+            this.syncModuleCache.set(key, run);
+
+            return run;
+        } catch (error) {
+            return void 0;
+        }
+    }
+
+    /**
+     * Execute a generated WASM expression synchronously.
+     * @param {{bytes: Uint8Array, inputs: Array<*>}} expression
+     * @param {number[]} values
+     * @returns {number|undefined}
+     */
+    runExpressionSync (expression, values) {
+        if (
+            !this.enabled ||
+            !Array.isArray(values) ||
+            values.length !== expression.inputs.length ||
+            !values.every(value => typeof value === 'number')
+        ) {
+            return void 0;
+        }
+
+        const run = this.getExpressionFunctionSync(expression);
+
+        if (!run) {
+            return void 0;
+        }
+
+        try {
+            return run(...values);
         } catch (error) {
             return void 0;
         }
