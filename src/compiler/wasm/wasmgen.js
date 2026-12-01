@@ -7,7 +7,7 @@
  * This backend does not replace the JavaScript compiler.
  */
 
-const {InputOpcode} = require('../enums');
+const {InputOpcode, InputType} = require('../enums');
 
 /**
  * WebAssembly numeric operation opcodes.
@@ -130,6 +130,160 @@ const generateBinaryOperation = opcode => {
     return new Uint8Array(moduleBytes);
 };
 
+
+/**
+ * Generate a WebAssembly module from a numeric IR expression.
+ *
+ * Supported operations:
+ * - Numeric constants
+ * - Addition
+ * - Subtraction
+ * - Multiplication
+ * - Division
+ *
+ * Unsupported numeric expressions are returned as JavaScript inputs.
+ *
+ * @param {*} root
+ * @returns {{bytes: Uint8Array, inputs: Array<*>}|null}
+ */
+const generateExpression = root => {
+    /** @type {Array<*>} */
+    const inputs = [];
+
+    /**
+     * Encode a numeric constant as f64.const.
+     * @param {number} value
+     * @returns {number[]}
+     */
+    const encodeFloat64 = value => {
+        const buffer = new ArrayBuffer(8);
+        const view = new DataView(buffer);
+
+        view.setFloat64(0, value, true);
+
+        return [
+            0x44,
+            ...Array.from(new Uint8Array(buffer))
+        ];
+    };
+
+    /**
+     * Generate instructions for an IR expression.
+     * @param {*} node
+     * @returns {number[]|null}
+     */
+    const generateInstructions = node => {
+        if (!node || typeof node.isAlwaysType !== 'function') {
+            return null;
+        }
+
+        // Numeric constants can be embedded directly in WASM.
+        if (node.opcode === InputOpcode.CONSTANT) {
+            if (
+                !node.isAlwaysType(InputType.NUMBER) ||
+                typeof node.inputs.value !== 'number'
+            ) {
+                return null;
+            }
+
+            return encodeFloat64(node.inputs.value);
+        }
+
+        const operation = OPERATION_CODES[node.opcode];
+
+        // Recursively compile supported binary operations.
+        if (typeof operation === 'number') {
+            const left = generateInstructions(node.inputs.left);
+            const right = generateInstructions(node.inputs.right);
+
+            if (!left || !right) {
+                return null;
+            }
+
+            return [
+                ...left,
+                ...right,
+                operation
+            ];
+        }
+
+        // Unsupported expressions remain JavaScript inputs.
+        // JavaScript evaluates them before calling WASM.
+        if (node.isAlwaysType(InputType.NUMBER)) {
+            const index = inputs.length;
+            inputs.push(node);
+
+            return [
+                0x20,
+                ...encodeU32(index)
+            ];
+        }
+
+        return null;
+    };
+
+    const instructions = generateInstructions(root);
+
+    if (!instructions) {
+        return null;
+    }
+
+    // Function type: (f64, f64, ...) -> f64
+    const parameterTypes = new Array(inputs.length).fill(0x7c);
+
+    const typeSection = createSection(1, [
+        1,
+        0x60,
+        ...encodeU32(inputs.length),
+        ...parameterTypes,
+        1,
+        0x7c
+    ]);
+
+    const functionSection = createSection(3, [
+        1,
+        0
+    ]);
+
+    const exportSection = createSection(7, [
+        1,
+        3,
+        0x72,
+        0x75,
+        0x6e,
+        0,
+        0
+    ]);
+
+    const functionBody = [
+        0,
+        ...instructions,
+        0x0b
+    ];
+
+    const codeSection = createSection(10, [
+        1,
+        ...encodeU32(functionBody.length),
+        ...functionBody
+    ]);
+
+    const moduleBytes = [
+        0x00, 0x61, 0x73, 0x6d,
+        0x01, 0x00, 0x00, 0x00,
+
+        ...typeSection,
+        ...functionSection,
+        ...exportSection,
+        ...codeSection
+    ];
+
+    return {
+        bytes: new Uint8Array(moduleBytes),
+        inputs
+    };
+};
+
 module.exports = {
-    generateBinaryOperation
+    generateBinaryOperation,
+    generateExpression
 };
