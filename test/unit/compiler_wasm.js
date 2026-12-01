@@ -290,6 +290,41 @@ test('JSGenerator WASM integration', t => {
         'TAN uses Scratch JavaScript fallback'
     );
 
+    
+    const extendableOperations = [
+        [InputOpcode.OP_ADD_EXTENDABLE, [2, 3, 4], 9, 'ADD_EXTENDABLE'],
+        [InputOpcode.OP_SUBTRACT_EXTENDABLE, [10, 3, 2], 5, 'SUBTRACT_EXTENDABLE'],
+        [InputOpcode.OP_MULTIPLY_EXTENDABLE, [2, 3, 4], 24, 'MULTIPLY_EXTENDABLE'],
+        [InputOpcode.OP_DIVIDE_EXTENDABLE, [24, 3, 2], 4, 'DIVIDE_EXTENDABLE'],
+        [InputOpcode.OP_POWER, [2, 3, 2], 512, 'POWER']
+    ];
+
+    for (const [opcode, values, expected, name] of extendableOperations) {
+        const operationBlock = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {
+                count: values.length,
+                operands: values.map(value => new IntermediateInput(
+                    InputOpcode.CONSTANT,
+                    InputType.NUMBER,
+                    {value}
+                ))
+            }
+        );
+
+        const result = vm.runInNewContext(
+            generator.descendInput(operationBlock),
+            {runtime}
+        );
+
+        t.equal(
+            result,
+            expected,
+            `${name} uses JavaScript fallback`
+        );
+        }
+            
     t.equal(
         wasmCalls,
         5,
