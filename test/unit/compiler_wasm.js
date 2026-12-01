@@ -340,7 +340,7 @@ test('JSGenerator with real WASM runtime', t => {
         [InputOpcode.OP_DIVIDE, -1, 0, -Infinity, 'Division by negative numerator and zero']
     ];
 
-       for (const [opcode, leftValue, rightValue, expected, name] of specialValues) {
+    for (const [opcode, leftValue, rightValue, expected, name] of specialValues) {
         const leftType = Number.isNaN(leftValue) ?
             InputType.NUMBER_NAN : InputType.NUMBER;
 
