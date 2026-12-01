@@ -258,16 +258,7 @@ class JSGenerator {
         return false;
     }
 
-    /**
-     * Compile a binary numeric operation with optional WASM acceleration.
-     * Falls back to the original JavaScript operation when WASM is unavailable.
-     *
-     * @param {IntermediateInput} block
-     * @param {string} operator
-     * @returns {string}
-     */
-    
-    /**
+     /**
      * Compile a numeric expression with optional WASM acceleration.
      * Falls back to JavaScript while preserving evaluated inputs.
      *
