@@ -195,7 +195,7 @@ test('JSGenerator WASM integration', t => {
         );
     }
 
-        const sqrtInput = new IntermediateInput(
+    const sqrtInput = new IntermediateInput(
         InputOpcode.CONSTANT,
         InputType.NUMBER,
         {value: 9}
