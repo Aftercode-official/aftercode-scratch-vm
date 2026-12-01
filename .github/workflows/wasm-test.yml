@@ -31,5 +31,5 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run WASM tests
-        run: pnpm exec tap test/unit/compiler_wasm.js
+        run: pnpm exec tap --no-cov test/unit/compiler_wasm.js
         
