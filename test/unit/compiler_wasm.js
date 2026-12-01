@@ -301,7 +301,7 @@ test('JSGenerator with real WASM runtime', t => {
 
     const generatedNestedExpression = generator.descendInput(nestedExpression);
 
-    t.equal(
+        t.equal(
         vm.runInNewContext(generatedNestedExpression, {
             runtime,
             p0: 7
@@ -309,5 +309,48 @@ test('JSGenerator with real WASM runtime', t => {
         24,
         'Real WASM supports nested expressions with dynamic inputs'
     );
+
+    const specialValues = [
+        [InputOpcode.OP_ADD, NaN, 1, NaN, 'NaN addition'],
+        [InputOpcode.OP_ADD, Infinity, 1, Infinity, 'Infinity addition'],
+        [InputOpcode.OP_MULTIPLY, -0, 1, -0, 'Negative zero multiplication'],
+        [InputOpcode.OP_DIVIDE, 1, 0, Infinity, 'Division by positive zero'],
+        [InputOpcode.OP_DIVIDE, -1, 0, -Infinity, 'Division by negative numerator and zero']
+    ];
+
+    for (const [opcode, leftValue, rightValue, expected, name] of specialValues) {
+        const specialLeft = new IntermediateInput(
+            InputOpcode.CONSTANT,
+            InputType.NUMBER,
+            {value: leftValue}
+        );
+
+        const specialRight = new IntermediateInput(
+            InputOpcode.CONSTANT,
+            InputType.NUMBER,
+            {value: rightValue}
+        );
+
+        const specialBlock = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {
+                left: specialLeft,
+                right: specialRight
+            }
+        );
+
+        const specialExpression = generator.descendInput(specialBlock);
+        const actual = vm.runInNewContext(specialExpression, {runtime});
+
+        if (Number.isNaN(expected)) {
+            t.ok(Number.isNaN(actual), `Real WASM ${name}`);
+        } else if (Object.is(expected, -0)) {
+            t.ok(Object.is(actual, -0), `Real WASM ${name}`);
+        } else {
+            t.equal(actual, expected, `Real WASM ${name}`);
+        }
+    }
+
     t.end();
 });
