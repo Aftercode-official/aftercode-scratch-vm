@@ -8,6 +8,7 @@ const jsexecute = require('./jsexecute');
 const environment = require('./environment');
 const {StackOpcode, InputOpcode, InputType} = require('./enums.js');
 const oldCompilerCompatibility = require('./old-compiler-compatibility.js');
+const {generateExpression} = require('./wasm/wasmgen');
 
 // These imports are used by jsdoc comments but eslint doesn't know that
 /* eslint-disable no-unused-vars */
@@ -265,35 +266,83 @@ class JSGenerator {
      * @param {string} operator
      * @returns {string}
      */
+    
+    /**
+     * Compile a numeric expression with optional WASM acceleration.
+     * Falls back to JavaScript while preserving evaluated inputs.
+     *
+     * @param {IntermediateInput} block
+     * @param {string} operator
+     * @returns {string}
+     */
     descendBinaryOperation (block, operator) {
-        const node = block.inputs;
-        const left = this.descendInput(node.left);
-        const right = this.descendInput(node.right);
+        const expression = generateExpression(block);
 
-        // Only use WASM when both inputs are guaranteed to be numbers.
-        if (
-            !node.left.isAlwaysType(InputType.NUMBER) ||
-            !node.right.isAlwaysType(InputType.NUMBER)
-        ) {
+        if (!expression) {
+            const left = this.descendInput(block.inputs.left);
+            const right = this.descendInput(block.inputs.right);
+
             return `(${left} ${operator} ${right})`;
         }
 
-        const opcode = JSON.stringify(block.opcode);
+        const inputIndexes = new Map(
+            expression.inputs.map((input, index) => [input, index])
+        );
 
-        // Evaluate each input exactly once.
-        return `((left, right) => {
+        /**
+         * Generate the JavaScript fallback using already evaluated inputs.
+         * @param {IntermediateInput} node
+         * @returns {string}
+         */
+        const generateFallback = node => {
+            if (inputIndexes.has(node)) {
+                return `args[${inputIndexes.get(node)}]`;
+            }
+
+            let fallbackOperator;
+
+            switch (node.opcode) {
+            case InputOpcode.OP_ADD:
+                fallbackOperator = '+';
+                break;
+            case InputOpcode.OP_SUBTRACT:
+                fallbackOperator = '-';
+                break;
+            case InputOpcode.OP_MULTIPLY:
+                fallbackOperator = '*';
+                break;
+            case InputOpcode.OP_DIVIDE:
+                fallbackOperator = '/';
+                break;
+            default:
+                return this.descendInput(node);
+            }
+
+            return `(${generateFallback(node.inputs.left)} ${fallbackOperator} ${generateFallback(node.inputs.right)})`;
+        };
+
+        const fallback = generateFallback(block);
+        const bytes = JSON.stringify(Array.from(expression.bytes));
+        const argumentsList = expression.inputs
+            .map(input => this.descendInput(input))
+            .join(', ');
+
+        return `((...args) => {
             const wasm = runtime.wasmOptions &&
                 runtime.wasmOptions.enabled &&
                 runtime.wasmRuntime;
 
             const result = wasm
-                ? wasm.runBinaryOperationSync(${opcode}, left, right)
+                ? wasm.runExpressionSync({
+                    bytes: new Uint8Array(${bytes}),
+                    inputs: args
+                }, args)
                 : undefined;
 
             return result === undefined
-                ? (left ${operator} right)
+                ? ${fallback}
                 : result;
-        })(${left}, ${right})`;
+        })(${argumentsList})`;
     }
     
     /**
