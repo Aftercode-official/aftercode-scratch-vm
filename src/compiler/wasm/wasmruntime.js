@@ -156,7 +156,7 @@ class WASMRuntime {
      * @param {number[]} values
      * @returns {number|undefined}
      */
-        runExpressionSync (expression, values) {
+    runExpressionSync (expression, values) {
         if (
             !this.enabled ||
             !expression ||
