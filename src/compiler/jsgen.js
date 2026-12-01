@@ -258,7 +258,7 @@ class JSGenerator {
         return false;
     }
 
-     /**
+    /**
      * Compile a numeric expression with optional WASM acceleration.
      * Falls back to JavaScript while preserving evaluated inputs.
      *
@@ -335,7 +335,6 @@ class JSGenerator {
                 : result;
         })(${argumentsList})`;
     }
-    
     /**
      * @param {IntermediateInput} block Input node to compile.
      * @returns {string} Compiled input.
