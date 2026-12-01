@@ -324,7 +324,98 @@ test('JSGenerator WASM integration', t => {
             `${name} uses JavaScript fallback`
         );
     }
-            
+        // Test extendable operations with zero and one operand.
+    for (const [opcode, name] of extendableOperations) {
+        const emptyBlock = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {
+                count: 0,
+                operands: []
+            }
+        );
+
+        t.equal(
+            vm.runInNewContext(
+                generator.descendInput(emptyBlock),
+                {runtime}
+            ),
+            0,
+            `${name} with zero operands`
+        );
+
+        const singleBlock = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {
+                count: 1,
+                operands: [
+                    new IntermediateInput(
+                        InputOpcode.CONSTANT,
+                        InputType.NUMBER,
+                        {value: 7}
+                    )
+                ]
+            }
+        );
+
+        t.equal(
+            vm.runInNewContext(
+                generator.descendInput(singleBlock),
+                {runtime}
+            ),
+            7,
+            `${name} with one operand`
+        );
+    }
+
+    // Test left-to-right evaluation and single evaluation.
+    const evaluationOrder = [];
+
+    const sideEffectOperands = [0, 1, 2].map(index =>
+        new IntermediateInput(
+            InputOpcode.PROCEDURE_ARGUMENT,
+            InputType.NUMBER,
+            {index}
+        )
+    );
+
+    const sideEffectBlock = new IntermediateInput(
+        InputOpcode.OP_ADD_EXTENDABLE,
+        InputType.NUMBER,
+        {
+            count: sideEffectOperands.length,
+            operands: sideEffectOperands
+        }
+    );
+
+    const evaluationContext = {runtime};
+
+    for (let index = 0; index < 3; index++) {
+        Object.defineProperty(evaluationContext, `p${index}`, {
+            get: () => {
+                evaluationOrder.push(index);
+                return index + 1;
+            }
+        });
+    }
+
+    const sideEffectResult = vm.runInNewContext(
+        generator.descendInput(sideEffectBlock),
+        evaluationContext
+    );
+
+    t.equal(
+        sideEffectResult,
+        6,
+        'Extendable addition evaluates all operands'
+    );
+
+    t.same(
+        evaluationOrder,
+        [0, 1, 2],
+        'Extendable operands are evaluated once from left to right'
+    );      
     t.equal(
         wasmCalls,
         5,
