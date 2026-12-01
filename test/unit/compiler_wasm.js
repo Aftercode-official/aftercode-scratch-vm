@@ -1,4 +1,3 @@
-
 // @ts-check
 
 const test = require('tap').test;
@@ -95,4 +94,3 @@ test('WASM runtime', async t => {
 
     t.end();
 });
-      
