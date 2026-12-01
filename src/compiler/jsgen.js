@@ -652,7 +652,7 @@ class JSGenerator {
             return `Math.abs(${this.descendInput(node.value)})`;
         case InputOpcode.OP_ACOS:
             return `((Math.acos(${this.descendInput(node.value)}) * 180) / Math.PI)`;
-                case InputOpcode.OP_ADD:
+        case InputOpcode.OP_ADD:
             return this.descendBinaryOperation(block, '+');
         case InputOpcode.OP_AND:
             return `(${this.descendInput(node.left)} && ${this.descendInput(node.right)})`;
@@ -666,7 +666,7 @@ class JSGenerator {
             return `(${this.descendInput(node.string)}.toLowerCase().indexOf(${this.descendInput(node.contains)}.toLowerCase()) !== -1)`;
         case InputOpcode.OP_COS:
             return `(Math.round(Math.cos((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`;
-               case InputOpcode.OP_DIVIDE:
+        case InputOpcode.OP_DIVIDE:
             return this.descendBinaryOperation(block, '/');
         case InputOpcode.OP_EQUALS: {
             const left = node.left;
