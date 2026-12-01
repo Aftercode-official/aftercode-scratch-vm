@@ -51,7 +51,7 @@ class WASMRuntime {
      */
     getFunctionSync (opcode) {
         if (!this.isSupported()) {
-            return undefined;
+            return void 0;
         }
 
         if (this.syncModuleCache.has(opcode)) {
@@ -62,7 +62,7 @@ class WASMRuntime {
             const bytes = generateBinaryOperation(opcode);
 
             if (!bytes || !WebAssembly.validate(bytes)) {
-                return undefined;
+                return void 0;
             }
 
             const module = new WebAssembly.Module(bytes);
@@ -71,14 +71,14 @@ class WASMRuntime {
             const run = instance.exports.run;
 
             if (typeof run !== 'function') {
-                return undefined;
+                return void 0;
             }
 
             this.syncModuleCache.set(opcode, run);
 
             return run;
         } catch (error) {
-            return undefined;
+            return void 0;
         }
     }
 
@@ -95,19 +95,19 @@ class WASMRuntime {
      */
     runBinaryOperationSync (opcode, left, right) {
         if (!this.enabled || typeof left !== 'number' || typeof right !== 'number') {
-            return undefined;
+            return void 0;
         }
 
         const run = this.getFunctionSync(opcode);
 
         if (!run) {
-            return undefined;
+            return void 0;
         }
 
         try {
             return run(left, right);
         } catch (error) {
-            return undefined;
+            return void 0;
         }
     }
 
@@ -164,14 +164,14 @@ class WASMRuntime {
      */
     async runBinaryOperation (opcode, left, right) {
         if (!this.enabled || !this.isSupported()) {
-            return undefined;
+            return void 0;
         }
 
         try {
             const run = await this.getFunction(opcode);
             return run(left, right);
         } catch (error) {
-            return undefined;
+            return void 0;
         }
     }
 
