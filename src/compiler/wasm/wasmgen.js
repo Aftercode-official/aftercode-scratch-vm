@@ -133,4 +133,3 @@ const generateBinaryOperation = opcode => {
 module.exports = {
     generateBinaryOperation
 };
-  
