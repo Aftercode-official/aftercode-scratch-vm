@@ -34,9 +34,13 @@ jobs:
         run: pnpm run build
       - name: Build docs
         run: pnpm run docs
+        # We expect to see syntax errors from the old jsdoc cli not understanding some of our syntax
+        # It will still generate what it can, so it's safe to ignore the error
         continue-on-error: true
       - name: Setup Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
