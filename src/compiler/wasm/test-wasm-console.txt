@@ -1,0 +1,68 @@
+(() => {
+  const findVM = () => {
+    if (window.vm && window.vm.runtime) return window.vm;
+    for (const el of document.querySelectorAll('*')) {
+      const key = Object.keys(el).find(k => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance'));
+      if (!key) continue;
+      for (let f = el[key]; f; f = f.return) {
+        const p = f.memoizedProps;
+        if (p && p.vm && p.vm.runtime) return p.vm;
+      }
+    }
+    return null;
+  };
+  const vm = findVM();
+  if (!vm) { console.error('không tìm thấy'); return; }
+  const rt = vm.runtime;
+
+  if (rt.wasmRuntime && typeof rt.wasmRuntime.setEnabled === 'function') {
+    rt.wasmRuntime.setEnabled(true);
+    console.log('Dùng WASMRuntime có sẵn trong VM');
+  } else {
+    const host = {
+      sin: x => Math.round(Math.sin(Math.PI * x / 180) * 1e10) / 1e10,
+      cos: x => Math.round(Math.cos(Math.PI * x / 180) * 1e10) / 1e10,
+      tan: x => { const a = x % 360; if (a === -270 || a === 90) return Infinity; if (a === -90 || a === 270) return -Infinity; return Math.round(Math.tan(a * Math.PI / 180) * 1e10) / 1e10; },
+      asin: x => Math.asin(x) * 180 / Math.PI, acos: x => Math.acos(x) * 180 / Math.PI, atan: x => Math.atan(x) * 180 / Math.PI,
+      exp: Math.exp, log: Math.log, log10: x => Math.log(x) / Math.LN10, pow10: x => 10 ** x, pow: Math.pow,
+      mod: (n, m) => { let r = n % m; if (r / m < 0) r += m; return r; }
+    };
+    const cache = new Map();
+    rt.wasmRuntime = {
+      enabled: true,
+      setEnabled (v) { this.enabled = Boolean(v); },
+      runExpressionSync (expr, vals) {
+        if (!this.enabled || !expr || !Array.isArray(expr.inputs) || !Array.isArray(vals) || vals.length !== expr.inputs.length) return undefined;
+        for (const v of vals) if (typeof v !== 'number') return undefined;
+        const isText = typeof expr.bytes === 'string';
+        const key = isText ? expr.bytes : Array.from(expr.bytes).join(',');
+        let run = cache.get(key);
+        if (!run) {
+          try {
+            const bytes = isText ? Uint8Array.from(atob(expr.bytes), ch => ch.charCodeAt(0)) : expr.bytes;
+            if (!WebAssembly.validate(bytes)) return undefined;
+            run = new WebAssembly.Instance(new WebAssembly.Module(bytes), {h: host}).exports.run;
+            cache.set(key, run);
+          } catch (err) { return undefined; }
+        }
+        try { return run(...vals); } catch (err) { return undefined; }
+      }
+    };
+    console.log('VM chưa có wasmRuntime: đã tạo bản tạm.');
+  }
+
+  rt.wasmOptions = Object.assign({}, rt.wasmOptions, {enabled: true, extended: false});
+
+  let hits = 0;
+  const w = rt.wasmRuntime;
+  const original = w.runExpressionSync.bind(w);
+  w.runExpressionSync = (e, v) => { const r = original(e, v); if (r !== undefined) hits++; return r; };
+
+  window.__wasm = {
+    vm,
+    hits: () => hits,
+    off: () => { rt.wasmOptions.enabled = false; w.setEnabled(false); console.log('Đã tắt WASM.'); },
+    on: () => { rt.wasmOptions.enabled = true; w.setEnabled(true); console.log('Đã bật WASM.'); }
+  };
+  console.log('WASM đã bật. __wasm.hits() để xem số lần dùng WASM');
+})();
