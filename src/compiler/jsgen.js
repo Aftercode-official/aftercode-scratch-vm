@@ -345,6 +345,92 @@ class JSGenerator {
      * @param {string} operator
      * @returns {string}
      */
+
+    
+    /**
+     * Compile a numeric comparison with optional WASM acceleration.
+     * Falls back to JavaScript while preserving evaluated inputs.
+     *
+     * @param {IntermediateInput} block
+     * @param {string} operator
+     * @returns {string}
+     */
+    descendComparisonOperation (block, operator) {
+        const expression = generateExpression(block);
+
+        if (!expression) {
+            const left = this.descendInput(block.inputs.left);
+            const right = this.descendInput(block.inputs.right);
+
+            return `(${left} ${operator} ${right})`;
+        }
+
+        const inputIndexes = new Map(
+            expression.inputs.map((input, index) => [input, index])
+        );
+
+        /**
+         * Generate JavaScript fallback using already evaluated inputs.
+         * @param {IntermediateInput} node
+         * @returns {string}
+         */
+        const generateFallback = node => {
+            if (inputIndexes.has(node)) {
+                return `args[${inputIndexes.get(node)}]`;
+            }
+
+            switch (node.opcode) {
+            case InputOpcode.OP_EQUALS:
+                return `(${generateFallback(node.inputs.left)} === ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_GREATER:
+                return `(${generateFallback(node.inputs.left)} > ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_LESS:
+                return `(${generateFallback(node.inputs.left)} < ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_ADD:
+                return `(${generateFallback(node.inputs.left)} + ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_SUBTRACT:
+                return `(${generateFallback(node.inputs.left)} - ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_MULTIPLY:
+                return `(${generateFallback(node.inputs.left)} * ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_DIVIDE:
+                return `(${generateFallback(node.inputs.left)} / ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_ABS:
+                return `Math.abs(${generateFallback(node.inputs.value)})`;
+            case InputOpcode.OP_CEILING:
+                return `Math.ceil(${generateFallback(node.inputs.value)})`;
+            case InputOpcode.OP_FLOOR:
+                return `Math.floor(${generateFallback(node.inputs.value)})`;
+            case InputOpcode.OP_SQRT:
+                return `Math.sqrt(${generateFallback(node.inputs.value)})`;
+            default:
+                return this.descendInput(node);
+            }
+        };
+
+        const fallback = generateFallback(block);
+        const bytes = JSON.stringify(Array.from(expression.bytes));
+        const argumentsList = expression.inputs
+            .map(input => this.descendInput(input))
+            .join(', ');
+
+        return `((...args) => {
+            const wasm = runtime.wasmOptions &&
+                runtime.wasmOptions.enabled &&
+                runtime.wasmRuntime;
+
+            const result = wasm
+                ? wasm.runExpressionSync({
+                    bytes: new Uint8Array(${bytes}),
+                    inputs: args
+                }, args)
+                : undefined;
+
+            return result === undefined
+                ? ${fallback}
+                : result;
+        })(${argumentsList})`;
+    }
+
     descendUnaryOperation (block, operator) {
         const expression = generateExpression(block);
 
@@ -792,7 +878,12 @@ class JSGenerator {
         case InputOpcode.OP_EQUALS: {
             const left = node.left;
             const right = node.right;
-
+            if (
+                left.isAlwaysType(InputType.NUMBER) &&
+                right.isAlwaysType(InputType.NUMBER)
+            ) {
+                return this.descendComparisonOperation(block, '===');
+            }
             // When either operand is known to never be a number, only use string comparison to avoid all number parsing.
             if (!left.isSometimesType(InputType.NUMBER_INTERPRETABLE) || !right.isSometimesType(InputType.NUMBER_INTERPRETABLE)) {
                 return `(${this.descendInput(left.toType(InputType.STRING))}.toLowerCase() === ${this.descendInput(right.toType(InputType.STRING))}.toLowerCase())`;
@@ -815,6 +906,12 @@ class JSGenerator {
         case InputOpcode.OP_GREATER: {
             const left = node.left;
             const right = node.right;
+            if (
+                left.isAlwaysType(InputType.NUMBER) &&
+                right.isAlwaysType(InputType.NUMBER)
+            ) {
+                return this.descendComparisonOperation(block, '>');
+            }
             // When the left operand is a number and the right operand is a number or NaN, we can use >
             if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN)) {
                 return `(${this.descendInput(left.toType(InputType.NUMBER))} > ${this.descendInput(right.toType(InputType.NUMBER_OR_NAN))})`;
@@ -837,6 +934,12 @@ class JSGenerator {
         case InputOpcode.OP_LESS: {
             const left = node.left;
             const right = node.right;
+            if (
+                left.isAlwaysType(InputType.NUMBER) &&
+                right.isAlwaysType(InputType.NUMBER)
+            ) {
+                return this.descendComparisonOperation(block, '<');
+            }
             // When the left operand is a number or NaN and the right operand is a number, we can use <
             if (left.isAlwaysType(InputType.NUMBER_INTERPRETABLE | InputType.NUMBER_NAN) && right.isAlwaysType(InputType.NUMBER_INTERPRETABLE)) {
                 return `(${this.descendInput(left.toType(InputType.NUMBER_OR_NAN))} < ${this.descendInput(right.toType(InputType.NUMBER))})`;
