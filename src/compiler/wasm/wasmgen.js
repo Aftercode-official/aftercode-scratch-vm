@@ -26,6 +26,12 @@ const UNARY_OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_SQRT]: 0x9f
 });
 
+const COMPARISON_OPERATION_CODES = Object.freeze({
+    [InputOpcode.OP_EQUALS]: 0x61,
+    [InputOpcode.OP_GREATER]: 0x64,
+    [InputOpcode.OP_LESS]: 0x63
+});
+
 /**
  * Encode an unsigned integer using LEB128.
  * @param {number} value
@@ -196,9 +202,40 @@ const generateExpression = root => {
             return encodeFloat64(node.inputs.value);
         }
 
-        const operation = OPERATION_CODES[node.opcode];
+                const operation = OPERATION_CODES[node.opcode];
 
         const unaryOperation = UNARY_OPERATION_CODES[node.opcode];
+
+        const comparisonOperation = node === root
+            ? COMPARISON_OPERATION_CODES[node.opcode]
+            : undefined;
+
+        // Comparisons are only compiled at the root level.
+        // Both operands must be guaranteed numeric values.
+        if (typeof comparisonOperation === 'number') {
+            const leftNode = node.inputs.left;
+            const rightNode = node.inputs.right;
+
+            if (
+                !leftNode.isAlwaysType(InputType.NUMBER) ||
+                !rightNode.isAlwaysType(InputType.NUMBER)
+            ) {
+                return null;
+            }
+
+            const left = generateInstructions(leftNode);
+            const right = generateInstructions(rightNode);
+
+            if (!left || !right) {
+                return null;
+            }
+
+            return [
+                ...left,
+                ...right,
+                comparisonOperation
+            ];
+        }
 
         if (typeof unaryOperation === 'number') {
             const value = generateInstructions(node.inputs.value);
@@ -249,7 +286,11 @@ const generateExpression = root => {
         return null;
     }
 
-    // Function type: (f64, f64, ...) -> f64
+        // Comparisons return i32. Numeric expressions return f64.
+    const resultType = COMPARISON_OPERATION_CODES[root.opcode] !== undefined
+        ? 0x7f
+        : 0x7c;
+
     const parameterTypes = new Array(inputs.length).fill(0x7c);
 
     const typeSection = createSection(1, [
@@ -258,7 +299,7 @@ const generateExpression = root => {
         ...encodeU32(inputs.length),
         ...parameterTypes,
         1,
-        0x7c
+        resultType
     ]);
 
     const functionSection = createSection(3, [
