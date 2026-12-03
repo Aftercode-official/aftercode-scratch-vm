@@ -107,6 +107,11 @@ const WASM_FALLBACK_SOURCE = {
     [InputOpcode.OP_SUBTRACT]: (a, b) => `(${a} - ${b})`,
     [InputOpcode.OP_MULTIPLY]: (a, b) => `(${a} * ${b})`,
     [InputOpcode.OP_DIVIDE]: (a, b) => `(${a} / ${b})`,
+    [InputOpcode.OP_ADD_EXTENDABLE]: (...values) => `(${values.join(' + ')})`,
+    [InputOpcode.OP_SUBTRACT_EXTENDABLE]: (...values) => `(${values.join(' - ')})`,
+    [InputOpcode.OP_MULTIPLY_EXTENDABLE]: (...values) => `(${values.join(' * ')})`,
+    [InputOpcode.OP_DIVIDE_EXTENDABLE]: (...values) => `(${values.join(' / ')})`,
+    [InputOpcode.OP_POWER]: (...values) => `(${values.join(' ** ')})`,
     [InputOpcode.OP_EQUALS]: (a, b) => `(${a} === ${b})`,
     [InputOpcode.OP_GREATER]: (a, b) => `(${a} > ${b})`,
     [InputOpcode.OP_LESS]: (a, b) => `(${a} < ${b})`,
@@ -342,6 +347,10 @@ class JSGenerator {
 
             if (node.opcode === InputOpcode.OP_MOD) {
                 this.descendedIntoModulo = true;
+            }
+
+            if (Array.isArray(node.inputs.operands)) {
+                return build(...node.inputs.operands.map(generateFallback));
             }
 
             if (Object.prototype.hasOwnProperty.call(node.inputs, 'left')) {
@@ -910,36 +919,35 @@ class JSGenerator {
             const value = this.descendInput(node.target);
             return `(Array.isArray(${value}) ? "array" : typeof ${value})`;
         }
-        case InputOpcode.OP_ADD_EXTENDABLE: {
-            if (node.count === 0) return '0';
-            /** @type {IntermediateInput[]} */
-            const operands = node.operands;
-            return `(${operands.map(o => this.descendInput(o)).join(' + ')})`;
-        }
-        case InputOpcode.OP_SUBTRACT_EXTENDABLE: {
-            if (node.count === 0) return '0';
-            /** @type {IntermediateInput[]} */
-            const operands = node.operands;
-            return `(${operands.map(o => this.descendInput(o)).join(' - ')})`;
-        }
-        case InputOpcode.OP_MULTIPLY_EXTENDABLE: {
-            if (node.count === 0) return '0';
-            /** @type {IntermediateInput[]} */
-            const operands = node.operands;
-            return `(${operands.map(o => this.descendInput(o)).join(' * ')})`;
-        }
-        case InputOpcode.OP_DIVIDE_EXTENDABLE: {
-            if (node.count === 0) return '0';
-            /** @type {IntermediateInput[]} */
-            const operands = node.operands;
-            return `(${operands.map(o => this.descendInput(o)).join(' / ')})`;
-        }
-        case InputOpcode.OP_POWER: {
-            if (node.count === 0) return '0';
-            /** @type {IntermediateInput[]} */
-            const operands = node.operands;
-            return `(${operands.map(o => this.descendInput(o)).join(' ** ')})`;
-        }
+        case InputOpcode.OP_ADD_EXTENDABLE:
+            return this.descendWasmOperation(block, () => {
+                if (node.count === 0) return '0';
+                return `(${node.operands.map(o => this.descendInput(o)).join(' + ')})`;
+            });
+
+        case InputOpcode.OP_SUBTRACT_EXTENDABLE:
+            return this.descendWasmOperation(block, () => {
+                if (node.count === 0) return '0';
+                return `(${node.operands.map(o => this.descendInput(o)).join(' - ')})`;
+            });
+
+        case InputOpcode.OP_MULTIPLY_EXTENDABLE:
+            return this.descendWasmOperation(block, () => {
+                if (node.count === 0) return '0';
+                return `(${node.operands.map(o => this.descendInput(o)).join(' * ')})`;
+            });
+
+        case InputOpcode.OP_DIVIDE_EXTENDABLE:
+            return this.descendWasmOperation(block, () => {
+                if (node.count === 0) return '0';
+                return `(${node.operands.map(o => this.descendInput(o)).join(' / ')})`;
+            });
+
+        case InputOpcode.OP_POWER:
+            return this.descendWasmOperation(block, () => {
+                if (node.count === 0) return '0';
+                return `(${node.operands.map(o => this.descendInput(o)).join(' ** ')})`;
+            });
         case InputOpcode.OP_AND_EXTENDABLE: {
             if (node.count === 0) return 'true';
             /** @type {IntermediateInput[]} */
