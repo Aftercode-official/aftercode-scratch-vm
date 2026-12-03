@@ -93,7 +93,7 @@ const encodeBase64 = bytes => {
  * @returns {Uint8Array}
  */
 const decodeBase64 = text => {
-    const clean = text.replace(/=+$/, '');
+    const clean = text.replace(new RegExp('=+$'), '');
     const bytes = new Uint8Array(Math.floor((clean.length * 3) / 4));
     let buffer = 0;
     let bits = 0;
@@ -268,16 +268,16 @@ const generateExpression = (root, options) => {
         if (!node) return false;
         const opcode = node.opcode;
         if (
-            OPERATION_CODES[opcode] !== undefined ||
-            UNARY_OPERATION_CODES[opcode] !== undefined ||
-            COMPARISON_OPERATION_CODES[opcode] !== undefined
+            Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode) ||
+            UNARY_Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode) ||
+            COMPARISON_Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode)
         ) {
             return true;
         }
         return extended && (
             opcode === InputOpcode.OP_ROUND ||
-            HOST_UNARY_OPERATIONS[opcode] !== undefined ||
-            HOST_BINARY_OPERATIONS[opcode] !== undefined
+            Object.prototype.hasOwnProperty.call(HOST_UNARY_OPERATIONS, opcode) ||
+            Object.prototype.hasOwnProperty.call(HOST_BINARY_OPERATIONS, opcode)
         );
     };
 
@@ -307,7 +307,7 @@ const generateExpression = (root, options) => {
 
         // Comparisons are only compiled at the root level.
         // Both operands must be guaranteed numeric values.
-        if (node === root && COMPARISON_OPERATION_CODES[opcode] !== undefined) {
+        if (node === root && COMPARISON_Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode)) {
             const leftNode = node.inputs.left;
             const rightNode = node.inputs.right;
 
@@ -329,12 +329,12 @@ const generateExpression = (root, options) => {
             return [...left, ...right, COMPARISON_OPERATION_CODES[opcode]];
         }
 
-        if (UNARY_OPERATION_CODES[opcode] !== undefined) {
+        if (UNARY_Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode)) {
             const value = generateInstructions(node.inputs.value);
             return value && [...value, UNARY_OPERATION_CODES[opcode]];
         }
 
-        if (OPERATION_CODES[opcode] !== undefined) {
+        if (Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode)) {
             const left = generateInstructions(node.inputs.left);
             const right = generateInstructions(node.inputs.right);
             return left && right && [...left, ...right, OPERATION_CODES[opcode]];
@@ -359,13 +359,13 @@ const generateExpression = (root, options) => {
                 ];
             }
 
-            if (HOST_UNARY_OPERATIONS[opcode] !== undefined) {
+            if (Object.prototype.hasOwnProperty.call(HOST_UNARY_OPERATIONS, opcode)) {
                 const value = generateInstructions(node.inputs.value);
                 if (!value) return null;
                 return [...value, 0x10, {import: importIndex(HOST_UNARY_OPERATIONS[opcode])}];
             }
 
-            if (HOST_BINARY_OPERATIONS[opcode] !== undefined) {
+            if (Object.prototype.hasOwnProperty.call(HOST_BINARY_OPERATIONS, opcode)) {
                 const left = generateInstructions(node.inputs.left);
                 const right = generateInstructions(node.inputs.right);
                 if (!left || !right) return null;
@@ -412,7 +412,10 @@ const generateExpression = (root, options) => {
     }
 
     // Comparisons return i32. Numeric expressions return f64.
-    const returnsBoolean = COMPARISON_OPERATION_CODES[root.opcode] !== undefined;
+    const returnsBoolean = Object.prototype.hasOwnProperty.call(
+    COMPARISON_OPERATION_CODES,
+    root.opcode
+);
     const resultType = returnsBoolean ? I32 : F64;
 
     const mainType = [
