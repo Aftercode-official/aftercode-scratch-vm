@@ -288,7 +288,7 @@ class JSGenerator {
         return false;
     }
 
-        /**
+    /**
      * Whether extended WASM operations (round, mod, trig, exp, log, pow10)
      * may be compiled. Off unless runtime.wasmOptions.extended is true.
      * @returns {boolean}
@@ -344,7 +344,7 @@ class JSGenerator {
                 this.descendedIntoModulo = true;
             }
 
-            if (node.inputs.left !== undefined) {
+            if (Object.prototype.hasOwnProperty.call(node.inputs, 'left')) {
                 return build(
                     generateFallback(node.inputs.left),
                     generateFallback(node.inputs.right)
