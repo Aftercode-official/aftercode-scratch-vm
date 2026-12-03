@@ -368,11 +368,13 @@ class JSGenerator {
 
             switch (node.opcode) {
             case InputOpcode.OP_ABS:
-                return this.descendUnaryOperation(block, 'Math.abs');
+                return `Math.abs(${generateFallback(node.inputs.value)})`;
             case InputOpcode.OP_CEILING:
-                return this.descendUnaryOperation(block, 'Math.ceil');
+                return `Math.ceil(${generateFallback(node.inputs.value)})`;
             case InputOpcode.OP_FLOOR:
-                return this.descendUnaryOperation(block, 'Math.floor');
+                return `Math.floor(${generateFallback(node.inputs.value)})`;
+            case InputOpcode.OP_SQRT:
+                return `Math.sqrt(${generateFallback(node.inputs.value)})`;
             case InputOpcode.OP_ADD:
                 return `(${generateFallback(node.inputs.left)} + ${generateFallback(node.inputs.right)})`;
             case InputOpcode.OP_SUBTRACT:
@@ -383,8 +385,7 @@ class JSGenerator {
                 return `(${generateFallback(node.inputs.left)} / ${generateFallback(node.inputs.right)})`;
             default:
                 return this.descendInput(node);
-            }
-        };
+}
 
         const fallback = generateFallback(block);
         const bytes = JSON.stringify(Array.from(expression.bytes));
@@ -768,7 +769,7 @@ class JSGenerator {
             return 'runtime.ioDevices.mouse.getScratchY(target)';
 
         case InputOpcode.OP_ABS:
-            return `Math.abs(${this.descendInput(node.value)})`;
+            return this.descendUnaryOperation(block, 'Math.abs');
         case InputOpcode.OP_ACOS:
             return `((Math.acos(${this.descendInput(node.value)}) * 180) / Math.PI)`;
         case InputOpcode.OP_ADD:
@@ -780,7 +781,7 @@ class JSGenerator {
         case InputOpcode.OP_ATAN:
             return `((Math.atan(${this.descendInput(node.value)}) * 180) / Math.PI)`;
         case InputOpcode.OP_CEILING:
-            return `Math.ceil(${this.descendInput(node.value)})`;
+            return this.descendUnaryOperation(block, 'Math.ceil');
         case InputOpcode.OP_CONTAINS:
             return `(${this.descendInput(node.string)}.toLowerCase().indexOf(${this.descendInput(node.contains)}.toLowerCase()) !== -1)`;
         case InputOpcode.OP_COS:
@@ -809,7 +810,7 @@ class JSGenerator {
         case InputOpcode.OP_POW_E:
             return `Math.exp(${this.descendInput(node.value)})`;
         case InputOpcode.OP_FLOOR:
-            return `Math.floor(${this.descendInput(node.value)})`;
+            return this.descendUnaryOperation(block, 'Math.floor');
         case InputOpcode.OP_GREATER: {
             const left = node.left;
             const right = node.right;
@@ -880,7 +881,7 @@ class JSGenerator {
         case InputOpcode.OP_SIN:
             return `(Math.round(Math.sin((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`;
         case InputOpcode.OP_SQRT:
-            return `Math.sqrt(${this.descendInput(node.value)})`;
+            return this.descendUnaryOperation(block, 'Math.sqrt');
         case InputOpcode.OP_SUBTRACT:
             return this.descendBinaryOperation(block, '-');
         case InputOpcode.OP_TAN:
