@@ -1652,6 +1652,66 @@ class JSGenerator {
         case StackOpcode.MOTION_IF_ON_EDGE_BOUNCE:
             this.source += `runtime.ext_scratch3_motion._ifOnEdgeBounce(target);\n`;
             break;
+                
+        case StackOpcode.MOTION_POINT_TOWARDS:
+            this.source += `{
+                const towards = ${this.descendInput(node.towards)};
+                let targetX = 0;
+                let targetY = 0;
+                let foundTarget = true;
+
+                if (towards === '_mouse_') {
+                    targetX = runtime.ioDevices.mouse.getScratchX(target);
+                    targetY = runtime.ioDevices.mouse.getScratchY(target);
+                } else if (towards === '_random_') {
+                    target.setDirection(Math.round(Math.random() * 360) - 180);
+                    foundTarget = false;
+                } else {
+                    const pointTarget = runtime.getSpriteTargetByName(
+                        String(towards)
+                    );
+
+                    if (pointTarget) {
+                        targetX = pointTarget.x;
+                        targetY = pointTarget.y;
+                    } else {
+                        foundTarget = false;
+                    }
+                }
+
+                if (foundTarget) {
+                    const wasm = runtime.wasmOptions &&
+                        runtime.wasmOptions.enabled &&
+                        runtime.wasmRuntime;
+
+                    const wasmDX = wasm
+                        ? wasm.runBinaryOperationSync(
+                            'op.subtract', targetX, target.x
+                        )
+                        : undefined;
+
+                    const wasmDY = wasm
+                        ? wasm.runBinaryOperationSync(
+                            'op.subtract', targetY, target.y
+                        )
+                        : undefined;
+
+                    const dx = wasmDX === undefined
+                        ? targetX - target.x
+                        : wasmDX;
+
+                    const dy = wasmDY === undefined
+                        ? targetY - target.y
+                        : wasmDY;
+
+                    const direction =
+                        90 - Math.atan2(dy, dx) * 180 / Math.PI;
+
+                    target.setDirection(direction);
+                }
+            }\n`;
+            break;
+
         case StackOpcode.MOTION_DIRECTION_SET:
             this.source += `target.setDirection(${this.descendInput(node.direction)});\n`;
             break;
