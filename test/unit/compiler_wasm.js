@@ -196,8 +196,6 @@ test('JSGenerator WASM integration', t => {
         );
     }
 
-    
-    
     const wasmUnaryOperations = [
         [InputOpcode.OP_ABS, -4, 'ABS'],
         [InputOpcode.OP_CEILING, 1.2, 'CEILING'],
