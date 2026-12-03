@@ -474,7 +474,7 @@ test('JSGenerator WASM integration', t => {
 
     t.equal(
         wasmCalls,
-        6,
+        10,
         'WASM was called but JavaScript fallback was used'
     );
 
