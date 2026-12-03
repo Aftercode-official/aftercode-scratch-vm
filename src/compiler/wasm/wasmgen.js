@@ -264,16 +264,19 @@ const generateExpression = (root, options) => {
     };
 
     /** @param {*} node */
+        /** @param {*} node */
     const isOperation = node => {
         if (!node) return false;
         const opcode = node.opcode;
+
         if (
             Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode) ||
-            UNARY_Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode) ||
-            COMPARISON_Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode)
+            Object.prototype.hasOwnProperty.call(UNARY_OPERATION_CODES, opcode) ||
+            Object.prototype.hasOwnProperty.call(COMPARISON_OPERATION_CODES, opcode)
         ) {
             return true;
         }
+
         return extended && (
             opcode === InputOpcode.OP_ROUND ||
             Object.prototype.hasOwnProperty.call(HOST_UNARY_OPERATIONS, opcode) ||
@@ -307,7 +310,10 @@ const generateExpression = (root, options) => {
 
         // Comparisons are only compiled at the root level.
         // Both operands must be guaranteed numeric values.
-        if (node === root && COMPARISON_Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode)) {
+            if (
+            node === root &&
+            Object.prototype.hasOwnProperty.call(COMPARISON_OPERATION_CODES, opcode)
+        ) {
             const leftNode = node.inputs.left;
             const rightNode = node.inputs.right;
 
@@ -329,7 +335,7 @@ const generateExpression = (root, options) => {
             return [...left, ...right, COMPARISON_OPERATION_CODES[opcode]];
         }
 
-        if (UNARY_Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode)) {
+        if (Object.prototype.hasOwnProperty.call(UNARY_OPERATION_CODES, opcode)) {
             const value = generateInstructions(node.inputs.value);
             return value && [...value, UNARY_OPERATION_CODES[opcode]];
         }
@@ -413,9 +419,9 @@ const generateExpression = (root, options) => {
 
     // Comparisons return i32. Numeric expressions return f64.
     const returnsBoolean = Object.prototype.hasOwnProperty.call(
-    COMPARISON_OPERATION_CODES,
-    root.opcode
-);
+        COMPARISON_OPERATION_CODES,
+        root.opcode
+    );
     const resultType = returnsBoolean ? I32 : F64;
 
     const mainType = [
