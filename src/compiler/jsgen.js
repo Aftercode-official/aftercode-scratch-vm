@@ -1652,7 +1652,43 @@ class JSGenerator {
         case StackOpcode.MOTION_IF_ON_EDGE_BOUNCE:
             this.source += `runtime.ext_scratch3_motion._ifOnEdgeBounce(target);\n`;
             break;
-                
+        
+        case StackOpcode.MOTION_GOTO:
+            this.source += `{
+                const destination = ${this.descendInput(node.to)};
+                let destinationX;
+                let destinationY;
+                let foundDestination = true;
+
+                if (destination === '_mouse_') {
+                    destinationX = runtime.ioDevices.mouse.getScratchX(target);
+                    destinationY = runtime.ioDevices.mouse.getScratchY(target);
+                } else if (destination === '_random_') {
+                    destinationX = Math.round(
+                        runtime.stageWidth * (Math.random() - 0.5)
+                    );
+                    destinationY = Math.round(
+                        runtime.stageHeight * (Math.random() - 0.5)
+                    );
+                } else {
+                    const destinationTarget = runtime.getSpriteTargetByName(
+                        String(destination)
+                    );
+
+                    if (destinationTarget) {
+                        destinationX = destinationTarget.x;
+                        destinationY = destinationTarget.y;
+                    } else {
+                        foundDestination = false;
+                    }
+                }
+
+                if (foundDestination) {
+                    target.setXY(destinationX, destinationY);
+                }
+            }\n`;
+            break;
+
         case StackOpcode.MOTION_POINT_TOWARDS:
             this.source += `{
                 const towards = ${this.descendInput(node.towards)};
