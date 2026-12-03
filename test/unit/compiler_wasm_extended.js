@@ -36,7 +36,7 @@ const binary = (opcode, left, right) => new IntermediateInput(
  * Build a generator. `extended` toggles runtime.wasmOptions.extended.
  * Counts how many times WASM actually produced a result.
  * @param {boolean} extended Whether extended WASM operations are enabled.
- * @returns {object}
+ * @returns {object} The generator, runtime, and WASM result counter.
  */
 const createGenerator = extended => {
     const wasmRuntime = new WASMRuntime();
