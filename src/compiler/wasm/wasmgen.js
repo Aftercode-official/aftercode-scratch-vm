@@ -3,15 +3,24 @@
 /**
  * Aftercode WASM Generator
  *
- * Generates small WebAssembly modules for numeric operations.
- * This backend does not replace the JavaScript compiler.
+ * Generates small WebAssembly modules from numeric IR expressions.
+ * This backend does not replace the JavaScript compiler: anything it cannot
+ * compile returns null (or stays a JavaScript input) so the caller falls back.
+ *
+ * Two tiers:
+ * - Core (always on): add, subtract, multiply, divide, abs, ceiling, floor,
+ *   sqrt and root-level numeric comparisons. These are plain WASM instructions.
+ * - Extended (options.extended === true): round (plain WASM instructions)
+ *   plus mod / trig / exp / log / pow10, which call back into JavaScript
+ *   through the "h" import namespace (see HOST_FUNCTIONS in wasmruntime.js).
  */
 
 const {InputOpcode, InputType} = require('../enums');
 
-/**
- * WebAssembly numeric operation opcodes.
- */
+const F64 = 0x7c;
+const I32 = 0x7f;
+
+/** f64.add, f64.sub, f64.mul, f64.div */
 const OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_ADD]: 0xa0,
     [InputOpcode.OP_SUBTRACT]: 0xa1,
@@ -19,6 +28,7 @@ const OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_DIVIDE]: 0xa3
 });
 
+/** f64.abs, f64.ceil, f64.floor, f64.sqrt */
 const UNARY_OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_ABS]: 0x99,
     [InputOpcode.OP_CEILING]: 0x9b,
@@ -26,11 +36,80 @@ const UNARY_OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_SQRT]: 0x9f
 });
 
+/** f64.eq, f64.lt, f64.gt (return i32) */
 const COMPARISON_OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_EQUALS]: 0x61,
     [InputOpcode.OP_GREATER]: 0x64,
     [InputOpcode.OP_LESS]: 0x63
 });
+
+/** Extended: unary operations implemented by a JavaScript host function. */
+const HOST_UNARY_OPERATIONS = Object.freeze({
+    [InputOpcode.OP_SIN]: 'sin',
+    [InputOpcode.OP_COS]: 'cos',
+    [InputOpcode.OP_TAN]: 'tan',
+    [InputOpcode.OP_ASIN]: 'asin',
+    [InputOpcode.OP_ACOS]: 'acos',
+    [InputOpcode.OP_ATAN]: 'atan',
+    [InputOpcode.OP_POW_E]: 'exp',
+    [InputOpcode.OP_LOG_E]: 'log',
+    [InputOpcode.OP_LOG_10]: 'log10',
+    [InputOpcode.OP_POW_10]: 'pow10'
+});
+
+/** Extended: binary operations implemented by a JavaScript host function. */
+const HOST_BINARY_OPERATIONS = Object.freeze({
+    [InputOpcode.OP_MOD]: 'mod'
+});
+
+/** Type index (in the generated type section) of each host function arity. */
+const HOST_TYPE_INDEX = Object.freeze({1: 1, 2: 2});
+
+const BASE64_ALPHABET =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * Encode bytes as base64 (no dependency on btoa/Buffer).
+ * @param {ArrayLike<number>} bytes
+ * @returns {string}
+ */
+const encodeBase64 = bytes => {
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+        const a = bytes[i];
+        const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+        const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+        out += BASE64_ALPHABET[a >> 2];
+        out += BASE64_ALPHABET[((a & 3) << 4) | (b >> 4)];
+        out += i + 1 < bytes.length ? BASE64_ALPHABET[((b & 15) << 2) | (c >> 6)] : '=';
+        out += i + 2 < bytes.length ? BASE64_ALPHABET[c & 63] : '=';
+    }
+    return out;
+};
+
+/**
+ * Decode base64 produced by encodeBase64.
+ * @param {string} text
+ * @returns {Uint8Array}
+ */
+const decodeBase64 = text => {
+    const clean = text.replace(/=+$/, '');
+    const bytes = new Uint8Array(Math.floor((clean.length * 3) / 4));
+    let buffer = 0;
+    let bits = 0;
+    let index = 0;
+    for (let i = 0; i < clean.length; i++) {
+        const value = BASE64_ALPHABET.indexOf(clean[i]);
+        if (value < 0) throw new Error('Invalid base64 character.');
+        buffer = (buffer << 6) | value;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            bytes[index++] = (buffer >> bits) & 0xff;
+        }
+    }
+    return bytes.subarray(0, index);
+};
 
 /**
  * Encode an unsigned integer using LEB128.
@@ -67,6 +146,33 @@ const createSection = (id, payload) => [
 ];
 
 /**
+ * Encode a string as a WASM name (length-prefixed ASCII).
+ * @param {string} text
+ * @returns {number[]}
+ */
+const encodeName = text => [
+    ...encodeU32(text.length),
+    ...Array.from(text, ch => ch.charCodeAt(0))
+];
+
+/**
+ * Encode a numeric constant as f64.const.
+ * @param {number} value
+ * @returns {number[]}
+ */
+const encodeFloat64 = value => {
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, value, true);
+    return [0x44, ...Array.from(new Uint8Array(view.buffer))];
+};
+
+const MODULE_HEADER = [
+    // WebAssembly magic number and version.
+    0x00, 0x61, 0x73, 0x6d,
+    0x01, 0x00, 0x00, 0x00
+];
+
+/**
  * Generate a WebAssembly module for a binary f64 operation.
  *
  * The generated module exports:
@@ -83,110 +189,105 @@ const generateBinaryOperation = opcode => {
     }
 
     // Type: (f64, f64) -> f64
-    const typeSection = createSection(1, [
-        1,
-        0x60,
-        2,
-        0x7c,
-        0x7c,
-        1,
-        0x7c
-    ]);
-
+    const typeSection = createSection(1, [1, 0x60, 2, F64, F64, 1, F64]);
     // One function using type index 0.
-    const functionSection = createSection(3, [
-        1,
-        0
-    ]);
-
+    const functionSection = createSection(3, [1, 0]);
     // Export the function as "run".
-    const exportSection = createSection(7, [
-        1,
-        3,
-        0x72,
-        0x75,
-        0x6e,
-        0,
-        0
-    ]);
-
-    // Function body:
-    // local.get 0
-    // local.get 1
-    // numeric operation
-    // end
-    const functionBody = [
-        0,
-        0x20, 0,
-        0x20, 1,
-        wasmOpcode,
-        0x0b
-    ];
-
+    const exportSection = createSection(7, [1, ...encodeName('run'), 0, 0]);
+    // local.get 0, local.get 1, operation, end
+    const functionBody = [0, 0x20, 0, 0x20, 1, wasmOpcode, 0x0b];
     const codeSection = createSection(10, [
         1,
         functionBody.length,
         ...functionBody
     ]);
 
-    const moduleBytes = [
-        // WebAssembly magic number and version.
-        0x00, 0x61, 0x73, 0x6d,
-        0x01, 0x00, 0x00, 0x00,
-
+    return new Uint8Array([
+        ...MODULE_HEADER,
         ...typeSection,
         ...functionSection,
         ...exportSection,
         ...codeSection
-    ];
-
-    return new Uint8Array(moduleBytes);
+    ]);
 };
 
+/**
+ * @typedef {object} WasmExpression
+ * @property {Uint8Array} bytes Module bytes.
+ * @property {string} base64 Module bytes as base64 (cheap to embed and to use as a cache key).
+ * @property {Array<*>} inputs IR nodes that JavaScript must evaluate and pass in, in order.
+ * @property {boolean} returnsBoolean True when run() returns i32 0/1 for a Boolean block.
+ * @property {string[]} hostImports Names of host functions the module imports.
+ */
 
 /**
  * Generate a WebAssembly module from a numeric IR expression.
  *
- * Supported operations:
- * - Numeric constants
- * - Addition
- * - Subtraction
- * - Multiplication
- * - Division
- *
- * Unsupported numeric expressions are returned as JavaScript inputs.
+ * Numeric constants and the supported operations are compiled. Any other
+ * sub-expression that is always a number becomes an f64 parameter that
+ * JavaScript evaluates (exactly once, left to right) before calling WASM.
+ * If anything else is found, null is returned and the caller must use JS.
  *
  * @param {*} root
- * @returns {{bytes: Uint8Array, inputs: Array<*>}|null}
+ * @param {{extended?: boolean}} [options]
+ * @returns {WasmExpression|null}
  */
-const generateExpression = root => {
+const generateExpression = (root, options) => {
+    const extended = Boolean(options && options.extended);
+
     /** @type {Array<*>} */
     const inputs = [];
+    /** @type {string[]} */
+    const hostImports = [];
+    let localCount = 0;
 
     /**
-     * Encode a numeric constant as f64.const.
-     * @param {number} value
-     * @returns {number[]}
+     * Local variables are addressed after the parameters, whose count is only
+     * known at the end, so they are emitted as {local: n} tokens and resolved later.
+     * @typedef {number|{local: number}} Token
      */
-    const encodeFloat64 = value => {
-        const buffer = new ArrayBuffer(8);
-        const view = new DataView(buffer);
 
-        view.setFloat64(0, value, true);
+    /** @returns {number} */
+    const newLocal = () => localCount++;
 
-        return [
-            0x44,
-            ...Array.from(new Uint8Array(buffer))
-        ];
+    /**
+     * @param {string} name
+     * @returns {number}
+     */
+    const importIndex = name => {
+        let index = hostImports.indexOf(name);
+        if (index < 0) {
+            index = hostImports.length;
+            hostImports.push(name);
+        }
+        return index;
+    };
+
+    /** @param {*} node */
+    const isOperation = node => {
+        if (!node) return false;
+        const opcode = node.opcode;
+        if (
+            OPERATION_CODES[opcode] !== undefined ||
+            UNARY_OPERATION_CODES[opcode] !== undefined ||
+            COMPARISON_OPERATION_CODES[opcode] !== undefined
+        ) {
+            return true;
+        }
+        return extended && (
+            opcode === InputOpcode.OP_ROUND ||
+            HOST_UNARY_OPERATIONS[opcode] !== undefined ||
+            HOST_BINARY_OPERATIONS[opcode] !== undefined
+        );
     };
 
     /**
      * Generate instructions for an IR expression.
      * @param {*} node
-     * @returns {number[]|null}
+     * @returns {Token[]|null}
      */
     const generateInstructions = node => {
-        if (!node || typeof node.isAlwaysType !== 'function') {
+        if (!node || typeof node.isAlwaysType !== 'function' || !node.inputs) {
             return null;
         }
 
@@ -202,21 +303,16 @@ const generateExpression = root => {
             return encodeFloat64(node.inputs.value);
         }
 
-                const operation = OPERATION_CODES[node.opcode];
-
-        const unaryOperation = UNARY_OPERATION_CODES[node.opcode];
-
-        const comparisonOperation = node === root
-            ? COMPARISON_OPERATION_CODES[node.opcode]
-            : undefined;
+        const opcode = node.opcode;
 
         // Comparisons are only compiled at the root level.
         // Both operands must be guaranteed numeric values.
-        if (typeof comparisonOperation === 'number') {
+        if (node === root && COMPARISON_OPERATION_CODES[opcode] !== undefined) {
             const leftNode = node.inputs.left;
             const rightNode = node.inputs.right;
 
             if (
+                !leftNode || !rightNode ||
                 !leftNode.isAlwaysType(InputType.NUMBER) ||
                 !rightNode.isAlwaysType(InputType.NUMBER)
             ) {
@@ -230,39 +326,51 @@ const generateExpression = root => {
                 return null;
             }
 
-            return [
-                ...left,
-                ...right,
-                comparisonOperation
-            ];
+            return [...left, ...right, COMPARISON_OPERATION_CODES[opcode]];
         }
 
-        if (typeof unaryOperation === 'number') {
+        if (UNARY_OPERATION_CODES[opcode] !== undefined) {
             const value = generateInstructions(node.inputs.value);
-
-            if (!value) {
-                return null;
-            }
-
-            return [
-                ...value,
-                unaryOperation
-            ];
+            return value && [...value, UNARY_OPERATION_CODES[opcode]];
         }
-        // Recursively compile supported binary operations.
-        if (typeof operation === 'number') {
+
+        if (OPERATION_CODES[opcode] !== undefined) {
             const left = generateInstructions(node.inputs.left);
             const right = generateInstructions(node.inputs.right);
+            return left && right && [...left, ...right, OPERATION_CODES[opcode]];
+        }
 
-            if (!left || !right) {
-                return null;
+        if (extended) {
+            if (opcode === InputOpcode.OP_ROUND) {
+                // Math.round: round half toward +Infinity, keeping the sign of zero.
+                //   r = floor(x); result = copysign((x - r >= 0.5) ? r + 1 : r, x)
+                const value = generateInstructions(node.inputs.value);
+                if (!value) return null;
+                const x = {local: newLocal()};
+                const r = {local: newLocal()};
+                return [
+                    ...value, 0x21, x, // x = value
+                    0x20, x, 0x9c, 0x21, r, // r = floor(x)
+                    0x20, r, ...encodeFloat64(1), 0xa0, // r + 1   (selected when cond != 0)
+                    0x20, r, // r       (selected when cond == 0)
+                    0x20, x, 0x20, r, 0xa1, ...encodeFloat64(0.5), 0x66, // (x - r) >= 0.5
+                    0x1b, // select
+                    0x20, x, 0xa6 // copysign(result, x)
+                ];
             }
 
-            return [
-                ...left,
-                ...right,
-                operation
-            ];
+            if (HOST_UNARY_OPERATIONS[opcode] !== undefined) {
+                const value = generateInstructions(node.inputs.value);
+                if (!value) return null;
+                return [...value, 0x10, {import: importIndex(HOST_UNARY_OPERATIONS[opcode])}];
+            }
+
+            if (HOST_BINARY_OPERATIONS[opcode] !== undefined) {
+                const left = generateInstructions(node.inputs.left);
+                const right = generateInstructions(node.inputs.right);
+                if (!left || !right) return null;
+                return [...left, ...right, 0x10, {import: importIndex(HOST_BINARY_OPERATIONS[opcode])}];
+            }
         }
 
         // Unsupported expressions remain JavaScript inputs.
@@ -270,58 +378,87 @@ const generateExpression = root => {
         if (node.isAlwaysType(InputType.NUMBER)) {
             const index = inputs.length;
             inputs.push(node);
-
-            return [
-                0x20,
-                ...encodeU32(index)
-            ];
+            return [0x20, {param: index}];
         }
 
         return null;
     };
 
-    const instructions = generateInstructions(root);
-
-    if (!instructions) {
+    // The root must itself be a supported operation, otherwise the whole
+    // expression would just be one JavaScript input and WASM would add nothing.
+    if (!isOperation(root)) {
         return null;
     }
 
-        // Comparisons return i32. Numeric expressions return f64.
-    const resultType = COMPARISON_OPERATION_CODES[root.opcode] !== undefined
-        ? 0x7f
-        : 0x7c;
+    const rawInstructions = generateInstructions(root);
 
-    const parameterTypes = new Array(inputs.length).fill(0x7c);
+    if (!rawInstructions) {
+        return null;
+    }
 
-    const typeSection = createSection(1, [
-        1,
+    // Resolve tokens now that the parameter count is known.
+    const instructions = [];
+    for (const token of /** @type {Array<*>} */ (rawInstructions)) {
+        if (typeof token === 'number') {
+            instructions.push(token);
+        } else if ('param' in token) {
+            instructions.push(...encodeU32(token.param));
+        } else if ('local' in token) {
+            instructions.push(...encodeU32(inputs.length + token.local));
+        } else {
+            // Host imports occupy the first function indexes.
+            instructions.push(...encodeU32(token.import));
+        }
+    }
+
+    // Comparisons return i32. Numeric expressions return f64.
+    const returnsBoolean = COMPARISON_OPERATION_CODES[root.opcode] !== undefined;
+    const resultType = returnsBoolean ? I32 : F64;
+
+    const mainType = [
         0x60,
         ...encodeU32(inputs.length),
-        ...parameterTypes,
+        ...new Array(inputs.length).fill(F64),
         1,
         resultType
+    ];
+
+    // Types: main function, then (f64)->f64 and (f64,f64)->f64 for host imports.
+    const types = hostImports.length === 0 ?
+        [mainType] :
+        [mainType, [0x60, 1, F64, 1, F64], [0x60, 2, F64, F64, 1, F64]];
+
+    const typeSection = createSection(1, [
+        ...encodeU32(types.length),
+        ...types.flat()
     ]);
 
-    const functionSection = createSection(3, [
-        1,
-        0
+    const HOST_ARITY = {mod: 2};
+    const importSection = hostImports.length === 0 ? [] : createSection(2, [
+        ...encodeU32(hostImports.length),
+        ...hostImports.flatMap(name => [
+            ...encodeName('h'),
+            ...encodeName(name),
+            0x00, // function import
+            HOST_TYPE_INDEX[/** @type {1|2} */ (HOST_ARITY[name] || 1)]
+        ])
     ]);
 
+    const functionSection = createSection(3, [1, 0]);
+
+    // The main function comes after all imported functions.
     const exportSection = createSection(7, [
         1,
-        3,
-        0x72,
-        0x75,
-        0x6e,
+        ...encodeName('run'),
         0,
-        0
+        ...encodeU32(hostImports.length)
     ]);
 
-    const functionBody = [
-        0,
-        ...instructions,
-        0x0b
-    ];
+    const localsDeclaration = localCount === 0 ?
+        [0] :
+        [1, ...encodeU32(localCount), F64];
+
+    const functionBody = [...localsDeclaration, ...instructions, 0x0b];
 
     const codeSection = createSection(10, [
         1,
@@ -329,23 +466,32 @@ const generateExpression = root => {
         ...functionBody
     ]);
 
-    const moduleBytes = [
-        0x00, 0x61, 0x73, 0x6d,
-        0x01, 0x00, 0x00, 0x00,
-
+    const bytes = new Uint8Array([
+        ...MODULE_HEADER,
         ...typeSection,
+        ...importSection,
         ...functionSection,
         ...exportSection,
         ...codeSection
-    ];
+    ]);
 
     return {
-        bytes: new Uint8Array(moduleBytes),
-        inputs
+        bytes,
+        base64: encodeBase64(bytes),
+        inputs,
+        returnsBoolean,
+        hostImports
     };
 };
 
 module.exports = {
     generateBinaryOperation,
-    generateExpression
+    generateExpression,
+    encodeBase64,
+    decodeBase64,
+    OPERATION_CODES,
+    UNARY_OPERATION_CODES,
+    COMPARISON_OPERATION_CODES,
+    HOST_UNARY_OPERATIONS,
+    HOST_BINARY_OPERATIONS
 };
