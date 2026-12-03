@@ -335,6 +335,80 @@ class JSGenerator {
                 : result;
         })(${argumentsList})`;
     }
+
+    
+    /**
+     * Compile a unary numeric expression with optional WASM acceleration.
+     * Falls back to JavaScript while preserving evaluated inputs.
+     *
+     * @param {IntermediateInput} block
+     * @param {string} operator
+     * @returns {string}
+     */
+    descendUnaryOperation (block, operator) {
+        const expression = generateExpression(block);
+
+        if (!expression) {
+            return `${operator}(${this.descendInput(block.inputs.value)})`;
+        }
+
+        const inputIndexes = new Map(
+            expression.inputs.map((input, index) => [input, index])
+        );
+
+        /**
+         * Generate JavaScript fallback using already evaluated inputs.
+         * @param {IntermediateInput} node
+         * @returns {string}
+         */
+        const generateFallback = node => {
+            if (inputIndexes.has(node)) {
+                return `args[${inputIndexes.get(node)}]`;
+            }
+
+            switch (node.opcode) {
+            case InputOpcode.OP_ABS:
+                return this.descendUnaryOperation(block, 'Math.abs');
+            case InputOpcode.OP_CEILING:
+                return this.descendUnaryOperation(block, 'Math.ceil');
+            case InputOpcode.OP_FLOOR:
+                return this.descendUnaryOperation(block, 'Math.floor');
+            case InputOpcode.OP_ADD:
+                return `(${generateFallback(node.inputs.left)} + ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_SUBTRACT:
+                return `(${generateFallback(node.inputs.left)} - ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_MULTIPLY:
+                return `(${generateFallback(node.inputs.left)} * ${generateFallback(node.inputs.right)})`;
+            case InputOpcode.OP_DIVIDE:
+                return `(${generateFallback(node.inputs.left)} / ${generateFallback(node.inputs.right)})`;
+            default:
+                return this.descendInput(node);
+            }
+        };
+
+        const fallback = generateFallback(block);
+        const bytes = JSON.stringify(Array.from(expression.bytes));
+        const argumentsList = expression.inputs
+            .map(input => this.descendInput(input))
+            .join(', ');
+
+        return `((...args) => {
+            const wasm = runtime.wasmOptions &&
+                runtime.wasmOptions.enabled &&
+                runtime.wasmRuntime;
+
+            const result = wasm
+                ? wasm.runExpressionSync({
+                    bytes: new Uint8Array(${bytes}),
+                    inputs: args
+                }, args)
+                : undefined;
+
+            return result === undefined
+                ? ${fallback}
+                : result;
+        })(${argumentsList})`;
+    }
     /**
      * @param {IntermediateInput} block Input node to compile.
      * @returns {string} Compiled input.
