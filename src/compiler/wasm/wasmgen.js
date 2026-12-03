@@ -510,9 +510,9 @@ const generateExpression = (root, options) => {
     ]);
 
     const HOST_ARITY = {
-    mod: 2,
-    pow: 2
-};
+        mod: 2,
+        pow: 2
+    };
     const importSection = hostImports.length === 0 ? [] : createSection(2, [
         ...encodeU32(hostImports.length),
         ...hostImports.flatMap(name => [
