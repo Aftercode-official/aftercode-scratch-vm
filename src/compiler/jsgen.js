@@ -385,7 +385,8 @@ class JSGenerator {
                 return `(${generateFallback(node.inputs.left)} / ${generateFallback(node.inputs.right)})`;
             default:
                 return this.descendInput(node);
-}
+            }
+        };
 
         const fallback = generateFallback(block);
         const bytes = JSON.stringify(Array.from(expression.bytes));
