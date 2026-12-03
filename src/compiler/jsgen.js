@@ -97,6 +97,36 @@ class Frame {
         this.isLastBlock = false;
     }
 }
+/**
+ * JavaScript source for each operation that the WASM generator can compile.
+ * Used to build the fallback that runs on already evaluated inputs.
+ * These must stay identical to the JavaScript emitted in descendInput.
+ */
+const WASM_FALLBACK_SOURCE = {
+    [InputOpcode.OP_ADD]: (a, b) => `(${a} + ${b})`,
+    [InputOpcode.OP_SUBTRACT]: (a, b) => `(${a} - ${b})`,
+    [InputOpcode.OP_MULTIPLY]: (a, b) => `(${a} * ${b})`,
+    [InputOpcode.OP_DIVIDE]: (a, b) => `(${a} / ${b})`,
+    [InputOpcode.OP_EQUALS]: (a, b) => `(${a} === ${b})`,
+    [InputOpcode.OP_GREATER]: (a, b) => `(${a} > ${b})`,
+    [InputOpcode.OP_LESS]: (a, b) => `(${a} < ${b})`,
+    [InputOpcode.OP_ABS]: a => `Math.abs(${a})`,
+    [InputOpcode.OP_CEILING]: a => `Math.ceil(${a})`,
+    [InputOpcode.OP_FLOOR]: a => `Math.floor(${a})`,
+    [InputOpcode.OP_SQRT]: a => `Math.sqrt(${a})`,
+    [InputOpcode.OP_ROUND]: a => `Math.round(${a})`,
+    [InputOpcode.OP_MOD]: (a, b) => `mod(${a}, ${b})`,
+    [InputOpcode.OP_SIN]: a => `(Math.round(Math.sin((Math.PI * ${a}) / 180) * 1e10) / 1e10)`,
+    [InputOpcode.OP_COS]: a => `(Math.round(Math.cos((Math.PI * ${a}) / 180) * 1e10) / 1e10)`,
+    [InputOpcode.OP_TAN]: a => `tan(${a})`,
+    [InputOpcode.OP_ASIN]: a => `((Math.asin(${a}) * 180) / Math.PI)`,
+    [InputOpcode.OP_ACOS]: a => `((Math.acos(${a}) * 180) / Math.PI)`,
+    [InputOpcode.OP_ATAN]: a => `((Math.atan(${a}) * 180) / Math.PI)`,
+    [InputOpcode.OP_POW_E]: a => `Math.exp(${a})`,
+    [InputOpcode.OP_LOG_E]: a => `Math.log(${a})`,
+    [InputOpcode.OP_LOG_10]: a => `(Math.log(${a}) / Math.LN10)`,
+    [InputOpcode.OP_POW_10]: a => `(10 ** ${a})`
+};
 
 class JSGenerator {
     /**
@@ -258,22 +288,31 @@ class JSGenerator {
         return false;
     }
 
+        /**
+     * Whether extended WASM operations (round, mod, trig, exp, log, pow10)
+     * may be compiled. Off unless runtime.wasmOptions.extended is true.
+     * @returns {boolean}
+     */
+    isWasmExtended () {
+        const options = this.target.runtime.wasmOptions;
+        return Boolean(options && options.extended);
+    }
+
     /**
-     * Compile a numeric expression with optional WASM acceleration.
-     * Falls back to JavaScript while preserving evaluated inputs.
+     * Compile a numeric operation with optional WASM acceleration.
+     * Inputs that WASM cannot compute are evaluated by JavaScript exactly once,
+     * left to right, then passed in. If WASM is disabled, unsupported or
+     * returns undefined, the JavaScript fallback runs on those same values.
      *
      * @param {IntermediateInput} block
-     * @param {string} operator
+     * @param {() => string} legacySource Builds the original pure-JavaScript source.
      * @returns {string}
      */
-    descendBinaryOperation (block, operator) {
-        const expression = generateExpression(block);
+    descendWasmOperation (block, legacySource) {
+        const expression = generateExpression(block, {extended: this.isWasmExtended()});
 
         if (!expression) {
-            const left = this.descendInput(block.inputs.left);
-            const right = this.descendInput(block.inputs.right);
-
-            return `(${left} ${operator} ${right})`;
+            return legacySource();
         }
 
         const inputIndexes = new Map(
@@ -290,33 +329,37 @@ class JSGenerator {
                 return `args[${inputIndexes.get(node)}]`;
             }
 
-            let fallbackOperator;
-
-            switch (node.opcode) {
-            case InputOpcode.OP_ADD:
-                fallbackOperator = '+';
-                break;
-            case InputOpcode.OP_SUBTRACT:
-                fallbackOperator = '-';
-                break;
-            case InputOpcode.OP_MULTIPLY:
-                fallbackOperator = '*';
-                break;
-            case InputOpcode.OP_DIVIDE:
-                fallbackOperator = '/';
-                break;
-            default:
+            // Constants are embedded in the WASM module, not passed in as inputs.
+            if (node.opcode === InputOpcode.CONSTANT) {
                 return this.descendInput(node);
             }
 
-            return `(${generateFallback(node.inputs.left)} ${fallbackOperator} ${generateFallback(node.inputs.right)})`;
+            const build = WASM_FALLBACK_SOURCE[node.opcode];
+
+            if (!build) {
+                throw new Error(`JS: No JavaScript fallback for WASM opcode ${node.opcode}`);
+            }
+
+            if (node.opcode === InputOpcode.OP_MOD) {
+                this.descendedIntoModulo = true;
+            }
+
+            if (node.inputs.left !== undefined) {
+                return build(
+                    generateFallback(node.inputs.left),
+                    generateFallback(node.inputs.right)
+                );
+            }
+
+            return build(generateFallback(node.inputs.value));
         };
 
         const fallback = generateFallback(block);
-        const bytes = JSON.stringify(Array.from(expression.bytes));
         const argumentsList = expression.inputs
             .map(input => this.descendInput(input))
             .join(', ');
+        // Comparisons return 1 or 0 from WASM; Scratch expects a Boolean.
+        const converted = expression.returnsBoolean ? '(result !== 0)' : 'result';
 
         return `((...args) => {
             const wasm = runtime.wasmOptions &&
@@ -325,17 +368,49 @@ class JSGenerator {
 
             const result = wasm
                 ? wasm.runExpressionSync({
-                    bytes: new Uint8Array(${bytes}),
+                    bytes: ${JSON.stringify(expression.base64)},
                     inputs: args
                 }, args)
                 : undefined;
 
             return result === undefined
                 ? ${fallback}
-                : result;
+                : ${converted};
         })(${argumentsList})`;
     }
 
+    /**
+     * @param {IntermediateInput} block
+     * @param {string} operator
+     * @returns {string}
+     */
+    descendBinaryOperation (block, operator) {
+        return this.descendWasmOperation(
+            block,
+            () => `(${this.descendInput(block.inputs.left)} ${operator} ${this.descendInput(block.inputs.right)})`
+        );
+    }
+
+    /**
+     * @param {IntermediateInput} block
+     * @param {string} operator
+     * @returns {string}
+     */
+    descendComparisonOperation (block, operator) {
+        return this.descendBinaryOperation(block, operator);
+    }
+
+    /**
+     * @param {IntermediateInput} block
+     * @param {string} operator JavaScript function name, e.g. Math.abs
+     * @returns {string}
+     */
+    descendUnaryOperation (block, operator) {
+        return this.descendWasmOperation(
+            block,
+            () => `${operator}(${this.descendInput(block.inputs.value)})`
+        );
+    }
     
     /**
      * Compile a unary numeric expression with optional WASM acceleration.
@@ -858,21 +933,21 @@ class JSGenerator {
         case InputOpcode.OP_ABS:
             return this.descendUnaryOperation(block, 'Math.abs');
         case InputOpcode.OP_ACOS:
-            return `((Math.acos(${this.descendInput(node.value)}) * 180) / Math.PI)`;
+            return this.descendWasmOperation(block, () => `((Math.acos(${this.descendInput(node.value)}) * 180) / Math.PI)`);
         case InputOpcode.OP_ADD:
             return this.descendBinaryOperation(block, '+');
         case InputOpcode.OP_AND:
             return `(${this.descendInput(node.left)} && ${this.descendInput(node.right)})`;
         case InputOpcode.OP_ASIN:
-            return `((Math.asin(${this.descendInput(node.value)}) * 180) / Math.PI)`;
+            return this.descendWasmOperation(block, () => `((Math.asin(${this.descendInput(node.value)}) * 180) / Math.PI)`);
         case InputOpcode.OP_ATAN:
-            return `((Math.atan(${this.descendInput(node.value)}) * 180) / Math.PI)`;
+            return this.descendWasmOperation(block, () => `((Math.atan(${this.descendInput(node.value)}) * 180) / Math.PI)`);
         case InputOpcode.OP_CEILING:
             return this.descendUnaryOperation(block, 'Math.ceil');
         case InputOpcode.OP_CONTAINS:
             return `(${this.descendInput(node.string)}.toLowerCase().indexOf(${this.descendInput(node.contains)}.toLowerCase()) !== -1)`;
         case InputOpcode.OP_COS:
-            return `(Math.round(Math.cos((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`;
+            return this.descendWasmOperation(block, () => `(Math.round(Math.cos((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`);
         case InputOpcode.OP_DIVIDE:
             return this.descendBinaryOperation(block, '/');
         case InputOpcode.OP_EQUALS: {
@@ -900,7 +975,7 @@ class JSGenerator {
             return `compareEqual(${this.descendInput(left)}, ${this.descendInput(right)})`;
         }
         case InputOpcode.OP_POW_E:
-            return `Math.exp(${this.descendInput(node.value)})`;
+            return this.descendUnaryOperation(block, 'Math.exp');
         case InputOpcode.OP_FLOOR:
             return this.descendUnaryOperation(block, 'Math.floor');
         case InputOpcode.OP_GREATER: {
@@ -960,12 +1035,12 @@ class JSGenerator {
         case InputOpcode.OP_LETTERS_IN:
             return `lettersIn(${this.descendInput(node.string)}, ${this.descendInput(node.start)}, ${this.descendInput(node.end)})`;
         case InputOpcode.OP_LOG_E:
-            return `Math.log(${this.descendInput(node.value)})`;
+            return this.descendUnaryOperation(block, 'Math.log');
         case InputOpcode.OP_LOG_10:
-            return `(Math.log(${this.descendInput(node.value)}) / Math.LN10)`;
+            return this.descendWasmOperation(block, () => `(Math.log(${this.descendInput(node.value)}) / Math.LN10)`);
         case InputOpcode.OP_MOD:
             this.descendedIntoModulo = true;
-            return `mod(${this.descendInput(node.left)}, ${this.descendInput(node.right)})`;
+            return this.descendWasmOperation(block, () => `mod(${this.descendInput(node.left)}, ${this.descendInput(node.right)})`);
         case InputOpcode.OP_MULTIPLY:
             return this.descendBinaryOperation(block, '*');
         case InputOpcode.OP_NOT:
@@ -981,17 +1056,17 @@ class JSGenerator {
             }
             return `runtime.ext_scratch3_operators._random(${this.descendInput(node.low)}, ${this.descendInput(node.high)})`;
         case InputOpcode.OP_ROUND:
-            return `Math.round(${this.descendInput(node.value)})`;
+            return this.descendUnaryOperation(block, 'Math.round');
         case InputOpcode.OP_SIN:
-            return `(Math.round(Math.sin((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`;
+            return this.descendWasmOperation(block, () => `(Math.round(Math.sin((Math.PI * ${this.descendInput(node.value)}) / 180) * 1e10) / 1e10)`);
         case InputOpcode.OP_SQRT:
             return this.descendUnaryOperation(block, 'Math.sqrt');
         case InputOpcode.OP_SUBTRACT:
             return this.descendBinaryOperation(block, '-');
         case InputOpcode.OP_TAN:
-            return `tan(${this.descendInput(node.value)})`;
+            return this.descendUnaryOperation(block, 'tan');
         case InputOpcode.OP_POW_10:
-            return `(10 ** ${this.descendInput(node.value)})`;
+            return this.descendWasmOperation(block, () => `(10 ** ${this.descendInput(node.value)})`);
         case InputOpcode.OP_TYPEOF: {
             const value = this.descendInput(node.target);
             return `(Array.isArray(${value}) ? "array" : typeof ${value})`;
