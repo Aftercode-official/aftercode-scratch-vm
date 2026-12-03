@@ -539,6 +539,99 @@ test('JSGenerator with real WASM runtime', t => {
             `Real WASM ${name}`
         );
     }
+    
+    // Test numeric comparisons using real WASM.
+    const comparisonOperations = [
+        [InputOpcode.OP_EQUALS, 10, 5, false, 'equals'],
+        [InputOpcode.OP_EQUALS, 10, 10, true, 'equals true'],
+        [InputOpcode.OP_GREATER, 10, 5, true, 'greater'],
+        [InputOpcode.OP_GREATER, 5, 10, false, 'greater false'],
+        [InputOpcode.OP_LESS, 5, 10, true, 'less'],
+        [InputOpcode.OP_LESS, 10, 5, false, 'less false']
+    ];
+
+    for (const [opcode, leftValue, rightValue, expected, name] of comparisonOperations) {
+        const block = new IntermediateInput(
+            opcode,
+            InputType.BOOLEAN,
+            {
+                left: new IntermediateInput(
+                    InputOpcode.CONSTANT,
+                    InputType.NUMBER,
+                    {value: leftValue}
+                ),
+                right: new IntermediateInput(
+                    InputOpcode.CONSTANT,
+                    InputType.NUMBER,
+                    {value: rightValue}
+                )
+            }
+        );
+
+        const expression = generator.descendInput(block);
+
+        t.equal(
+            vm.runInNewContext(expression, {runtime}),
+            expected,
+            `Real WASM comparison: ${name}`
+        );
+    }
+
+    // Test dynamic comparison inputs and evaluation order.
+    const comparisonEvaluationOrder = [];
+
+    const comparisonLeft = new IntermediateInput(
+        InputOpcode.PROCEDURE_ARGUMENT,
+        InputType.NUMBER,
+        {index: 0}
+    );
+
+    const comparisonRight = new IntermediateInput(
+        InputOpcode.PROCEDURE_ARGUMENT,
+        InputType.NUMBER,
+        {index: 1}
+    );
+
+    const dynamicComparison = new IntermediateInput(
+        InputOpcode.OP_GREATER,
+        InputType.BOOLEAN,
+        {
+            left: comparisonLeft,
+            right: comparisonRight
+        }
+    );
+
+    const comparisonContext = {runtime};
+
+    Object.defineProperty(comparisonContext, 'p0', {
+        get: () => {
+            comparisonEvaluationOrder.push(0);
+            return 10;
+        }
+    });
+
+    Object.defineProperty(comparisonContext, 'p1', {
+        get: () => {
+            comparisonEvaluationOrder.push(1);
+            return 5;
+        }
+    });
+
+    t.equal(
+        vm.runInNewContext(
+            generator.descendInput(dynamicComparison),
+            comparisonContext
+        ),
+        true,
+        'Real WASM comparison supports dynamic inputs'
+    );
+
+    t.same(
+        comparisonEvaluationOrder,
+        [0, 1],
+        'Comparison inputs are evaluated once from left to right'
+    );
+
     const dynamicInput = new IntermediateInput(
         InputOpcode.PROCEDURE_ARGUMENT,
         InputType.NUMBER,
