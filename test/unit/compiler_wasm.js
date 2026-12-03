@@ -703,7 +703,81 @@ test('JSGenerator with real WASM runtime', t => {
         'JavaScript fallback evaluates inputs once from left to right'
     );
 
+    
     runtime.wasmOptions.enabled = true;
-                
+
+    // Compare WASM results with JavaScript for numeric edge cases.
+    const numericValues = [
+        0,
+        -0,
+        1.5,
+        -2,
+        Infinity,
+        -Infinity,
+        Number.MAX_VALUE,
+        Number.MIN_VALUE
+    ];
+
+    const differentialOperations = [
+        [InputOpcode.OP_ADD, (a, b) => a + b, 'addition'],
+        [InputOpcode.OP_SUBTRACT, (a, b) => a - b, 'subtraction'],
+        [InputOpcode.OP_MULTIPLY, (a, b) => a * b, 'multiplication'],
+        [InputOpcode.OP_DIVIDE, (a, b) => a / b, 'division']
+    ];
+
+    for (const [opcode, calculate, name] of differentialOperations) {
+        for (const leftValue of numericValues) {
+            for (const rightValue of numericValues) {
+                const leftInput = new IntermediateInput(
+                    InputOpcode.CONSTANT,
+                    InputType.NUMBER,
+                    {value: leftValue}
+                );
+
+                const rightInput = new IntermediateInput(
+                    InputOpcode.CONSTANT,
+                    InputType.NUMBER,
+                    {value: rightValue}
+                );
+
+                const block = new IntermediateInput(
+                    opcode,
+                    InputType.NUMBER,
+                    {
+                        left: leftInput,
+                        right: rightInput
+                    }
+                );
+
+                const expression = generator.descendInput(block);
+                const expected = calculate(leftValue, rightValue);
+
+                runtime.wasmOptions.enabled = true;
+                const wasmResult = vm.runInNewContext(
+                    expression,
+                    {runtime}
+                );
+
+                runtime.wasmOptions.enabled = false;
+                const jsResult = vm.runInNewContext(
+                    expression,
+                    {runtime}
+                );
+
+                t.ok(
+                    Object.is(wasmResult, expected),
+                    `WASM ${name}: ${leftValue} and ${rightValue}`
+                );
+
+                t.ok(
+                    Object.is(jsResult, expected),
+                    `JavaScript ${name}: ${leftValue} and ${rightValue}`
+                );
+            }
+        }
+    }
+
+    runtime.wasmOptions.enabled = true;
+
     t.end();
 });
