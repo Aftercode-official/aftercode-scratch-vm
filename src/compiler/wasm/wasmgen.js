@@ -317,51 +317,64 @@ const generateExpression = (root, options) => {
 
         const opcode = node.opcode;
         // Compile ordered numeric operands.
-if (
-    Object.prototype.hasOwnProperty.call(EXTENDABLE_OPERATION_CODES, opcode) ||
-    opcode === InputOpcode.OP_POWER
-) {
-    const operands = node.inputs.operands;
+        // Compile ordered numeric operands.
+        if (
+            Object.prototype.hasOwnProperty.call(EXTENDABLE_OPERATION_CODES, opcode) ||
+            opcode === InputOpcode.OP_POWER
+        ) {
+            const operands = node.inputs.operands;
 
-    if (!Array.isArray(operands) || operands.length < 2) {
-        return null;
-    }
+            // Zero or one operand keeps the original JavaScript behavior.
+            if (!Array.isArray(operands) || operands.length < 2) {
+                return null;
+            }
 
-    const instructions = [];
+            const instructions = [];
 
-    for (const operand of operands) {
-        const generated = generateInstructions(operand);
+            if (opcode === InputOpcode.OP_POWER) {
+                // Evaluate all operands from left to right.
+                for (const operand of operands) {
+                    const generated = generateInstructions(operand);
 
-        if (!generated) {
-            return null;
+                    if (!generated) {
+                        return null;
+                    }
+
+                    instructions.push(...generated);
+                }
+
+                // Exponentiation is right-associative:
+                // a ** b ** c === a ** (b ** c).
+                for (let i = 1; i < operands.length; i++) {
+                    instructions.push(
+                        0x10,
+                        {import: importIndex('pow')}
+                    );
+                }
+
+                return instructions;
+            }
+
+            // Other extendable arithmetic operations are left-associative.
+            const operation = EXTENDABLE_OPERATION_CODES[opcode];
+
+            const first = generateInstructions(operands[0]);
+            if (!first) return null;
+
+            instructions.push(...first);
+
+            for (let i = 1; i < operands.length; i++) {
+                const generated = generateInstructions(operands[i]);
+
+                if (!generated) {
+                    return null;
+                }
+
+                instructions.push(...generated, operation);
+            }
+
+            return instructions;
         }
-
-        instructions.push(...generated);
-    }
-
-    if (opcode === InputOpcode.OP_POWER) {
-        // Stack order makes exponentiation right-associative:
-        // a, b, c -> a ** (b ** c).
-        for (let i = 1; i < operands.length; i++) {
-            instructions.push(
-                0x10,
-                {import: importIndex('pow')}
-            );
-        }
-
-        return instructions;
-    }
-
-    const operation = EXTENDABLE_OPERATION_CODES[opcode];
-
-    // Left-associative: ((a op b) op c).
-    for (let i = 1; i < operands.length; i++) {
-        instructions.push(operation);
-    }
-
-    return instructions;
-}
-
         // Comparisons are only compiled at the root level.
         // Both operands must be guaranteed numeric values.
         if (
