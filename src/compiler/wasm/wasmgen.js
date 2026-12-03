@@ -19,6 +19,12 @@ const OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_DIVIDE]: 0xa3
 });
 
+const UNARY_OPERATION_CODES = Object.freeze({
+    [InputOpcode.OP_ABS]: 0x99,
+    [InputOpcode.OP_CEILING]: 0x9c,
+    [InputOpcode.OP_FLOOR]: 0x9e
+});
+
 /**
  * Encode an unsigned integer using LEB128.
  * @param {number} value
@@ -191,6 +197,20 @@ const generateExpression = root => {
 
         const operation = OPERATION_CODES[node.opcode];
 
+        const unaryOperation = UNARY_OPERATION_CODES[node.opcode];
+
+        if (typeof unaryOperation === 'number') {
+            const value = generateInstructions(node.inputs.value);
+
+            if (!value) {
+                return null;
+            }
+
+            return [
+                ...value,
+                unaryOperation
+            ];
+        }
         // Recursively compile supported binary operations.
         if (typeof operation === 'number') {
             const left = generateInstructions(node.inputs.left);
