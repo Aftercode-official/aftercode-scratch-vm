@@ -264,7 +264,6 @@ const generateExpression = (root, options) => {
     };
 
     /** @param {*} node */
-        /** @param {*} node */
     const isOperation = node => {
         if (!node) return false;
         const opcode = node.opcode;
@@ -310,7 +309,7 @@ const generateExpression = (root, options) => {
 
         // Comparisons are only compiled at the root level.
         // Both operands must be guaranteed numeric values.
-            if (
+        if (
             node === root &&
             Object.prototype.hasOwnProperty.call(COMPARISON_OPERATION_CODES, opcode)
         ) {
