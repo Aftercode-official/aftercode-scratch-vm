@@ -1525,6 +1525,11 @@ class ScriptTreeGenerator {
             return new IntermediateStackBlock(StackOpcode.MOTION_STEP, {
                 steps: this.descendInputOfBlock(block, 'STEPS').toType(InputType.NUMBER)
             });
+        case 'motion_goto':
+            return new IntermediateStackBlock(StackOpcode.MOTION_GOTO, {
+                to: this.descendInputOfBlock(block, 'TO', true)
+                    .toType(InputType.STRING)
+            });
         case 'motion_pointtowards':
             return new IntermediateStackBlock(StackOpcode.MOTION_POINT_TOWARDS, {
                 towards: this.descendInputOfBlock(block, 'TOWARDS', true)
