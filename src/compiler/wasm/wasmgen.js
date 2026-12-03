@@ -28,6 +28,14 @@ const OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_DIVIDE]: 0xa3
 });
 
+/** Operations accepting an ordered list of numeric operands. */
+const EXTENDABLE_OPERATION_CODES = Object.freeze({
+    [InputOpcode.OP_ADD_EXTENDABLE]: 0xa0,
+    [InputOpcode.OP_SUBTRACT_EXTENDABLE]: 0xa1,
+    [InputOpcode.OP_MULTIPLY_EXTENDABLE]: 0xa2,
+    [InputOpcode.OP_DIVIDE_EXTENDABLE]: 0xa3
+});
+
 /** f64.abs, f64.ceil, f64.floor, f64.sqrt */
 const UNARY_OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_ABS]: 0x99,
@@ -59,7 +67,8 @@ const HOST_UNARY_OPERATIONS = Object.freeze({
 
 /** Extended: binary operations implemented by a JavaScript host function. */
 const HOST_BINARY_OPERATIONS = Object.freeze({
-    [InputOpcode.OP_MOD]: 'mod'
+    [InputOpcode.OP_MOD]: 'mod',
+    [InputOpcode.OP_POWER]: 'pow'
 });
 
 /** Type index (in the generated type section) of each host function arity. */
@@ -270,6 +279,7 @@ const generateExpression = (root, options) => {
 
         if (
             Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode) ||
+            Object.prototype.hasOwnProperty.call(EXTENDABLE_OPERATION_CODES, opcode) ||
             Object.prototype.hasOwnProperty.call(UNARY_OPERATION_CODES, opcode) ||
             Object.prototype.hasOwnProperty.call(COMPARISON_OPERATION_CODES, opcode)
         ) {
@@ -306,6 +316,51 @@ const generateExpression = (root, options) => {
         }
 
         const opcode = node.opcode;
+        // Compile ordered numeric operands.
+if (
+    Object.prototype.hasOwnProperty.call(EXTENDABLE_OPERATION_CODES, opcode) ||
+    opcode === InputOpcode.OP_POWER
+) {
+    const operands = node.inputs.operands;
+
+    if (!Array.isArray(operands) || operands.length < 2) {
+        return null;
+    }
+
+    const instructions = [];
+
+    for (const operand of operands) {
+        const generated = generateInstructions(operand);
+
+        if (!generated) {
+            return null;
+        }
+
+        instructions.push(...generated);
+    }
+
+    if (opcode === InputOpcode.OP_POWER) {
+        // Stack order makes exponentiation right-associative:
+        // a, b, c -> a ** (b ** c).
+        for (let i = 1; i < operands.length; i++) {
+            instructions.push(
+                0x10,
+                {import: importIndex('pow')}
+            );
+        }
+
+        return instructions;
+    }
+
+    const operation = EXTENDABLE_OPERATION_CODES[opcode];
+
+    // Left-associative: ((a op b) op c).
+    for (let i = 1; i < operands.length; i++) {
+        instructions.push(operation);
+    }
+
+    return instructions;
+}
 
         // Comparisons are only compiled at the root level.
         // Both operands must be guaranteed numeric values.
@@ -441,7 +496,10 @@ const generateExpression = (root, options) => {
         ...types.flat()
     ]);
 
-    const HOST_ARITY = {mod: 2};
+    const HOST_ARITY = {
+    mod: 2,
+    pow: 2
+};
     const importSection = hostImports.length === 0 ? [] : createSection(2, [
         ...encodeU32(hostImports.length),
         ...hostImports.flatMap(name => [
