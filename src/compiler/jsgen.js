@@ -412,38 +412,6 @@ class JSGenerator {
         );
     }
     
-    /**
-     * Compile a unary numeric expression with optional WASM acceleration.
-     * Falls back to JavaScript while preserving evaluated inputs.
-     *
-     * @param {IntermediateInput} block
-     * @param {string} operator
-     * @returns {string}
-     */
-
-    
-    /**
-     * Compile a numeric comparison with optional WASM acceleration.
-     * Falls back to JavaScript while preserving evaluated inputs.
-     *
-     * @param {IntermediateInput} block
-     * @param {string} operator
-     * @returns {string}
-     */
-    descendComparisonOperation (block, operator) {
-        const expression = generateExpression(block);
-
-        if (!expression) {
-            const left = this.descendInput(block.inputs.left);
-            const right = this.descendInput(block.inputs.right);
-
-            return `(${left} ${operator} ${right})`;
-        }
-
-        const inputIndexes = new Map(
-            expression.inputs.map((input, index) => [input, index])
-        );
-
         /**
          * Generate JavaScript fallback using already evaluated inputs.
          * @param {IntermediateInput} node
