@@ -10,6 +10,7 @@ const MathUtil = require('../../src/util/math-util');
 
 test('WASM runtime', async t => {
     const runtime = new WASMRuntime();
+    runtime.setEnabled(true);
 
     if (!runtime.isSupported()) {
         t.pass('WebAssembly is unavailable; runtime can fall back.');
@@ -482,6 +483,7 @@ test('JSGenerator WASM integration', t => {
 });
 test('JSGenerator with real WASM runtime', t => {
     const wasmRuntime = new WASMRuntime();
+    wasmRuntime.setEnabled(true);
 
     if (!wasmRuntime.isSupported()) {
         t.pass('WebAssembly is unavailable; runtime can fall back.');
