@@ -193,6 +193,7 @@ const StackOpcode = {
     MOTION_DIRECTION_SET: 'motion.setDirection',
     MOTION_POINT_TOWARDS: 'motion.pointTowards',
     MOTION_GOTO: 'motion.goTo',
+    MOTION_GLIDE: 'motion.glide',
 
     PEN_UP: 'pen.up',
     PEN_DOWN: 'pen.down',
