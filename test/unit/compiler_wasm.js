@@ -197,16 +197,45 @@ test('JSGenerator WASM integration', t => {
     }
 
     
+    
+    const wasmUnaryOperations = [
+        [InputOpcode.OP_ABS, -4, 'ABS'],
+        [InputOpcode.OP_CEILING, 1.2, 'CEILING'],
+        [InputOpcode.OP_FLOOR, 1.8, 'FLOOR'],
+        [InputOpcode.OP_SQRT, 9, 'SQRT']
+    ];
+
+    for (const [opcode, value, name] of wasmUnaryOperations) {
+        const input = new IntermediateInput(
+            InputOpcode.CONSTANT,
+            InputType.NUMBER,
+            {value}
+        );
+
+        const operationBlock = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {value: input}
+        );
+
+        const result = vm.runInNewContext(
+            generator.descendInput(operationBlock),
+            {runtime}
+        );
+
+        t.equal(
+            result,
+            999,
+            `${name} uses WASM`
+        );
+    }
+
     const fallbackOperations = [
-        [InputOpcode.OP_ABS, -4, 4, 'ABS'],
-        [InputOpcode.OP_CEILING, 1.2, 2, 'CEILING'],
         [InputOpcode.OP_COS, 60, 0.5, 'COS'],
-        [InputOpcode.OP_FLOOR, 1.8, 1, 'FLOOR'],
         [InputOpcode.OP_POW_E, 1, Math.E, 'POW_E'],
         [InputOpcode.OP_LOG_E, Math.E, 1, 'LOG_E'],
         [InputOpcode.OP_LOG_10, 100, 2, 'LOG_10'],
         [InputOpcode.OP_ROUND, 1.5, 2, 'ROUND'],
-        [InputOpcode.OP_SQRT, 9, 3, 'SQRT'],
         [InputOpcode.OP_SIN, 30, 0.5, 'SIN'],
         [InputOpcode.OP_POW_10, 3, 1000, 'POW_10'],
         [InputOpcode.OP_ASIN, 0.5, 30, 'ASIN'],
@@ -418,7 +447,7 @@ test('JSGenerator WASM integration', t => {
     );
     t.equal(
         wasmCalls,
-        5,
+        9,
         'Unsupported operations do not call WASM'
     );
     runtime.wasmOptions.enabled = false;
@@ -429,7 +458,7 @@ test('JSGenerator WASM integration', t => {
         'JavaScript fallback works when WASM is disabled'
     );
 
-    t.equal(wasmCalls, 5, 'Disabled WASM is not called again');
+    t.equal(wasmCalls, 9, 'Disabled WASM is not called again');
 
     runtime.wasmOptions.enabled = true;
     runtime.wasmRuntime.runExpressionSync = () => {
