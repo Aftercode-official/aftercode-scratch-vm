@@ -1615,11 +1615,39 @@ class JSGenerator {
             this.source += `runtime.ext_scratch3_looks._think(${this.descendInput(node.message)}, target);\n`;
             break;
 
+       
         case StackOpcode.MOTION_X_CHANGE:
-            this.source += `target.setXY(target.x + ${this.descendInput(node.dx)}, target.y);\n`;
+            this.source += `{
+                const currentX = target.x;
+                const deltaX = ${this.descendInput(node.dx)};
+                const wasm = runtime.wasmOptions &&
+                    runtime.wasmOptions.enabled &&
+                    runtime.wasmRuntime;
+                const nextX = wasm
+                    ? wasm.runBinaryOperationSync('op.add', currentX, deltaX)
+                    : undefined;
+                target.setXY(
+                    nextX === undefined ? currentX + deltaX : nextX,
+                    target.y
+                );
+            }\n`;
             break;
+
         case StackOpcode.MOTION_Y_CHANGE:
-            this.source += `target.setXY(target.x, target.y + ${this.descendInput(node.dy)});\n`;
+            this.source += `{
+                const currentY = target.y;
+                const deltaY = ${this.descendInput(node.dy)};
+                const wasm = runtime.wasmOptions &&
+                    runtime.wasmOptions.enabled &&
+                    runtime.wasmRuntime;
+                const nextY = wasm
+                    ? wasm.runBinaryOperationSync('op.add', currentY, deltaY)
+                    : undefined;
+                target.setXY(
+                    target.x,
+                    nextY === undefined ? currentY + deltaY : nextY
+                );
+            }\n`;
             break;
         case StackOpcode.MOTION_IF_ON_EDGE_BOUNCE:
             this.source += `runtime.ext_scratch3_motion._ifOnEdgeBounce(target);\n`;
