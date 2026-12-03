@@ -1652,7 +1652,136 @@ class JSGenerator {
         case StackOpcode.MOTION_IF_ON_EDGE_BOUNCE:
             this.source += `runtime.ext_scratch3_motion._ifOnEdgeBounce(target);\n`;
             break;
-        
+            
+        case StackOpcode.MOTION_GLIDE:
+            this.source += `{
+                const stackFrame = thread.peekStackFrame();
+                const wasm = runtime.wasmOptions &&
+                    runtime.wasmOptions.enabled &&
+                    runtime.wasmRuntime;
+
+                const wasmBinary = (opcode, left, right, fallback) => {
+                    const result = wasm
+                        ? wasm.runBinaryOperationSync(opcode, left, right)
+                        : undefined;
+
+                    return result === undefined ? fallback : result;
+                };
+
+                if (!stackFrame) {
+                    break;
+                }
+
+                if (typeof stackFrame.motionGlideStartTime === 'undefined') {
+                    let endX;
+                    let endY;
+
+                    if (${Object.prototype.hasOwnProperty.call ? 'true' : 'true'}) {
+                        ${'if (node.to) {'}
+                            const destination = ${'${this.descendInput(node.to)}'};
+                            if (destination === '_mouse_') {
+                                endX = runtime.ioDevices.mouse.getScratchX(target);
+                                endY = runtime.ioDevices.mouse.getScratchY(target);
+                            } else if (destination === '_random_') {
+                                endX = Math.round(
+                                    runtime.stageWidth * (Math.random() - 0.5)
+                                );
+                                endY = Math.round(
+                                    runtime.stageHeight * (Math.random() - 0.5)
+                                );
+                            } else {
+                                const destinationTarget =
+                                    runtime.getSpriteTargetByName(String(destination));
+
+                                if (!destinationTarget) {
+                                    break;
+                                }
+
+                                endX = destinationTarget.x;
+                                endY = destinationTarget.y;
+                            }
+                        ${'} else {'}
+                            endX = ${'${this.descendInput(node.x)}'};
+                            endY = ${'${this.descendInput(node.y)}'};
+                        ${'}'}
+                    }
+
+                    const duration = ${'${this.descendInput(node.seconds)}'};
+
+                    stackFrame.motionGlideStartX = target.x;
+                    stackFrame.motionGlideStartY = target.y;
+                    stackFrame.motionGlideEndX = endX;
+                    stackFrame.motionGlideEndY = endY;
+                    stackFrame.motionGlideDuration = duration;
+                    stackFrame.motionGlideStartTime = Date.now();
+
+                    if (duration <= 0) {
+                        target.setXY(endX, endY);
+                    } else {
+                        yield;
+                    }
+               } else {
+                    const elapsed =
+                        (Date.now() - stackFrame.motionGlideStartTime) / 1000;
+
+                    const duration = stackFrame.motionGlideDuration;
+
+                    if (elapsed >= duration) {
+                        target.setXY(
+                            stackFrame.motionGlideEndX,
+                            stackFrame.motionGlideEndY
+                        );
+                    } else {
+                        const fraction = elapsed / duration;
+
+                        const deltaX = wasmBinary(
+                            'op.subtract',
+                            stackFrame.motionGlideEndX,
+                            stackFrame.motionGlideStartX,
+                            stackFrame.motionGlideEndX - stackFrame.motionGlideStartX
+                        );
+
+                        const deltaY = wasmBinary(
+                            'op.subtract',
+                            stackFrame.motionGlideEndY,
+                            stackFrame.motionGlideStartY,
+                            stackFrame.motionGlideEndY - stackFrame.motionGlideStartY
+                        );
+
+                        const offsetX = wasmBinary(
+                            'op.multiply',
+                            fraction,
+                            deltaX,
+                            fraction * deltaX
+                        );
+
+                        const offsetY = wasmBinary(
+                            'op.multiply',
+                            fraction,
+                            deltaY,
+                            fraction * deltaY
+                        );
+
+                        const nextX = wasmBinary(
+                            'op.add',
+                            stackFrame.motionGlideStartX,
+                            offsetX,
+                            stackFrame.motionGlideStartX + offsetX
+                        );
+
+                        const nextY = wasmBinary(
+                            'op.add',
+                            stackFrame.motionGlideStartY,
+                            offsetY,
+                            stackFrame.motionGlideStartY + offsetY
+                        );
+
+                        target.setXY(nextX, nextY);
+                        yield;
+                    }
+                }
+            }\n`;
+            break;
         case StackOpcode.MOTION_GOTO:
             this.source += `{
                 const destination = ${this.descendInput(node.to)};
