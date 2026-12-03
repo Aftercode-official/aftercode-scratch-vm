@@ -58,6 +58,51 @@ const run = (source, runtime, p0, p1) => vm.runInNewContext(source, {
     runtime, p0, p1, mod, tan: angle => MathUtil.tan(angle)
 });
 
+
+test('Extendable numeric operations run in real WASM', t => {
+    if (!new WASMRuntime().isSupported()) {
+        t.pass('WebAssembly is unavailable; runtime can fall back.');
+        t.end();
+        return;
+    }
+
+    const core = createGenerator(false);
+    const extended = createGenerator(true);
+
+    const operations = [
+        [InputOpcode.OP_ADD_EXTENDABLE, [2, 3, 4], 9, core],
+        [InputOpcode.OP_SUBTRACT_EXTENDABLE, [10, 3, 2], 5, core],
+        [InputOpcode.OP_MULTIPLY_EXTENDABLE, [2, 3, 4], 24, core],
+        [InputOpcode.OP_DIVIDE_EXTENDABLE, [24, 3, 2], 4, core],
+        [InputOpcode.OP_POWER, [2, 3, 2], 512, extended]
+    ];
+
+    for (const [opcode, values, expected, backend] of operations) {
+        const before = backend.counter.wasmResults;
+
+        const block = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {
+                count: values.length,
+                operands: values.map(value => constant(value))
+            }
+        );
+
+        const source = backend.generator.descendInput(block);
+        const result = run(source, backend.runtime);
+
+        t.equal(result, expected, `${opcode} returns the correct result`);
+        t.equal(
+            backend.counter.wasmResults - before,
+            1,
+            `${opcode} really executes in WASM`
+        );
+    }
+
+    t.end();
+});
+
 test('Extended WASM is off by default', t => {
     const {generator} = createGenerator(false);
     const source = generator.descendInput(unary(InputOpcode.OP_ROUND, argument(0)));
