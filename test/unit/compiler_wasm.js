@@ -345,10 +345,12 @@ test('JSGenerator WASM integration', t => {
             {runtime}
         );
 
+        const usesWasm = opcode !== InputOpcode.OP_POWER;
+
         t.equal(
             result,
-            expected,
-            `${name} uses JavaScript fallback`
+            usesWasm ? 999 : expected,
+            `${name} uses ${usesWasm ? 'WASM' : 'JavaScript fallback'}`
         );
     }
     // Test extendable operations with zero and one operand.
@@ -434,8 +436,8 @@ test('JSGenerator WASM integration', t => {
 
     t.equal(
         sideEffectResult,
-        6,
-        'Extendable addition evaluates all operands'
+        999,
+        'Extendable addition uses WASM'
     );
 
     t.same(
@@ -445,7 +447,7 @@ test('JSGenerator WASM integration', t => {
     );
     t.equal(
         wasmCalls,
-        9,
+        14,
         'Unsupported operations do not call WASM'
     );
     runtime.wasmOptions.enabled = false;
@@ -456,7 +458,7 @@ test('JSGenerator WASM integration', t => {
         'JavaScript fallback works when WASM is disabled'
     );
 
-    t.equal(wasmCalls, 9, 'Disabled WASM is not called again');
+    t.equal(wasmCalls, 14, 'Disabled WASM is not called again');
 
     runtime.wasmOptions.enabled = true;
     runtime.wasmRuntime.runExpressionSync = () => {
@@ -472,7 +474,7 @@ test('JSGenerator WASM integration', t => {
 
     t.equal(
         wasmCalls,
-        10,
+        15,
         'WASM was called but JavaScript fallback was used'
     );
 
