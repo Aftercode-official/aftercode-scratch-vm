@@ -21,8 +21,8 @@ const OPERATION_CODES = Object.freeze({
 
 const UNARY_OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_ABS]: 0x99,
-    [InputOpcode.OP_CEILING]: 0x9c,
-    [InputOpcode.OP_FLOOR]: 0x9e,
+    [InputOpcode.OP_CEILING]: 0x9b,
+    [InputOpcode.OP_FLOOR]: 0x9c,
     [InputOpcode.OP_SQRT]: 0x9f
 });
 
