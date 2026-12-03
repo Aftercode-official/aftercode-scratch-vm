@@ -51,7 +51,7 @@ class WASMRuntime {
          */
         this.failedKeys = new Set();
 
-        this.enabled = true;
+        this.enabled = false;
     }
 
     /**
