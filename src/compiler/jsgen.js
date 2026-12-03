@@ -1670,9 +1670,54 @@ class JSGenerator {
             }
             break;
         }
+                
         case StackOpcode.MOTION_STEP:
-            this.source += `runtime.ext_scratch3_motion._moveSteps(${this.descendInput(node.steps)}, target);\n`;
+            this.source += `{
+                const stepsValue = ${this.descendInput(node.steps)};
+                const direction = target.direction;
+                const radians = Math.PI * (90 - direction) / 180;
+
+                const cos = Math.cos(radians);
+                const sin = Math.sin(radians);
+
+                const currentX = target.x;
+                const currentY = target.y;
+
+                const wasm = runtime.wasmOptions &&
+                    runtime.wasmOptions.enabled &&
+                    runtime.wasmRuntime;
+
+                const wasmDX = wasm
+                    ? wasm.runBinaryOperationSync('op.multiply', stepsValue, cos)
+                    : undefined;
+
+                const wasmDY = wasm
+                    ? wasm.runBinaryOperationSync('op.multiply', stepsValue, sin)
+                    : undefined;
+
+                const dx = wasmDX === undefined
+                    ? stepsValue * cos
+                    : wasmDX;
+
+                const dy = wasmDY === undefined
+                    ? stepsValue * sin
+                    : wasmDY;
+
+                const wasmX = wasm
+                    ? wasm.runBinaryOperationSync('op.add', currentX, dx)
+                    : undefined;
+
+                const wasmY = wasm
+                    ? wasm.runBinaryOperationSync('op.add', currentY, dy)
+                    : undefined;
+
+                target.setXY(
+                    wasmX === undefined ? currentX + dx : wasmX,
+                    wasmY === undefined ? currentY + dy : wasmY
+                );
+            }\n`;
             break;
+
 
         case StackOpcode.NOP:
             break;
