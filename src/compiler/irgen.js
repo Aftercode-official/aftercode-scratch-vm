@@ -1530,6 +1530,23 @@ class ScriptTreeGenerator {
                 to: this.descendInputOfBlock(block, 'TO', true)
                     .toType(InputType.STRING)
             });
+        case 'motion_glidesecstoxy':
+            return new IntermediateStackBlock(StackOpcode.MOTION_GLIDE, {
+                seconds: this.descendInputOfBlock(block, 'SECS')
+                    .toType(InputType.NUMBER),
+                x: this.descendInputOfBlock(block, 'X')
+                    .toType(InputType.NUMBER),
+                y: this.descendInputOfBlock(block, 'Y')
+                    .toType(InputType.NUMBER)
+            }, true);
+
+        case 'motion_glideto':
+            return new IntermediateStackBlock(StackOpcode.MOTION_GLIDE, {
+                seconds: this.descendInputOfBlock(block, 'SECS')
+                    .toType(InputType.NUMBER),
+                to: this.descendInputOfBlock(block, 'TO', true)
+                    .toType(InputType.STRING)
+            }, true);
         case 'motion_pointtowards':
             return new IntermediateStackBlock(StackOpcode.MOTION_POINT_TOWARDS, {
                 towards: this.descendInputOfBlock(block, 'TOWARDS', true)
