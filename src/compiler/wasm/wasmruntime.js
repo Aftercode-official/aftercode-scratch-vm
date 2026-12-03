@@ -28,6 +28,7 @@ const HOST_FUNCTIONS = Object.freeze({
     log: x => Math.log(x),
     log10: x => Math.log(x) / Math.LN10,
     pow10: x => 10 ** x,
+    pow: (base, exponent) => Math.pow(base, exponent),
     mod: (n, modulus) => {
         let result = n % modulus;
         if (result / modulus < 0) result += modulus;
