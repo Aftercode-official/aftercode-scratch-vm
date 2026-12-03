@@ -280,3 +280,68 @@ test('Fallback when WASM is disabled or given non-numbers', t => {
     t.equal(run(source, runtime, '2.5'), 3, 'String input uses JavaScript');
     t.end();
 });
+
+
+test('Extendable numeric operations handle edge cases in real WASM', t => {
+    if (!new WASMRuntime().isSupported()) {
+        t.pass('WebAssembly is unavailable; runtime can fall back.');
+        t.end();
+        return;
+    }
+
+    const core = createGenerator(false);
+    const extended = createGenerator(true);
+
+    const cases = [
+        // Add
+        [InputOpcode.OP_ADD_EXTENDABLE, [-2.5, 0.25, 1.25], -1, core],
+        [InputOpcode.OP_ADD_EXTENDABLE, [Infinity, -Infinity], NaN, core],
+
+        // Subtract
+        [InputOpcode.OP_SUBTRACT_EXTENDABLE, [5.5, -2, 0.5], 7, core],
+        [InputOpcode.OP_SUBTRACT_EXTENDABLE, [0, 1e-7], -1e-7, core],
+
+        // Multiply
+        [InputOpcode.OP_MULTIPLY_EXTENDABLE, [-1.5, 2, 0.5], -1.5, core],
+        [InputOpcode.OP_MULTIPLY_EXTENDABLE, [Infinity, 0], NaN, core],
+
+        // Divide
+        [InputOpcode.OP_DIVIDE_EXTENDABLE, [9, -2, 0.5], -9, core],
+        [InputOpcode.OP_DIVIDE_EXTENDABLE, [1, 0], Infinity, core],
+        [InputOpcode.OP_DIVIDE_EXTENDABLE, [0, 0], NaN, core],
+
+        // Power is right-associative.
+        [InputOpcode.OP_POWER, [2, -2, 3], 1 / 256, extended],
+        [InputOpcode.OP_POWER, [-2, 3, 2], -512, extended],
+        [InputOpcode.OP_POWER, [2, 3, 2], 512, extended]
+    ];
+
+    for (const [opcode, values, expected, backend] of cases) {
+        const before = backend.counter.wasmResults;
+
+        const block = new IntermediateInput(
+            opcode,
+            InputType.NUMBER,
+            {
+                count: values.length,
+                operands: values.map(value => constant(value))
+            }
+        );
+
+        const source = backend.generator.descendInput(block);
+        const result = run(source, backend.runtime);
+
+        t.ok(
+            Object.is(result, expected),
+            `${opcode}(${values.join(', ')}) returns ${String(expected)}`
+        );
+
+        t.equal(
+            backend.counter.wasmResults - before,
+            1,
+            `${opcode} actually executes in WASM`
+        );
+    }
+
+    t.end();
+});
