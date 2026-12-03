@@ -197,12 +197,65 @@ class Scratch3MotionBlocks {
         // Measure distance to edges.
         // Values are positive when the sprite is far away,
         // and clamped to zero when the sprite is beyond.
-        const stageWidth = this.runtime.stageWidth;
-        const stageHeight = this.runtime.stageHeight;
-        const distLeft = Math.max(0, (stageWidth / 2) + bounds.left);
-        const distTop = Math.max(0, (stageHeight / 2) - bounds.top);
-        const distRight = Math.max(0, (stageWidth / 2) - bounds.right);
-        const distBottom = Math.max(0, (stageHeight / 2) + bounds.bottom);
+
+const stageWidth = this.runtime.stageWidth;
+const stageHeight = this.runtime.stageHeight;
+
+// Dùng WASM cho các phép tính số; nếu không hỗ trợ thì dùng JS.
+const wasm = this.runtime.wasmOptions &&
+    this.runtime.wasmOptions.enabled &&
+    this.runtime.wasmRuntime;
+
+const wasmBinary = (opcode, left, right, fallback) => {
+    const result = wasm
+        ? wasm.runBinaryOperationSync(opcode, left, right)
+        : undefined;
+
+    return result === undefined ? fallback : result;
+};
+
+const halfWidth = wasmBinary(
+    'op.divide',
+    stageWidth,
+    2,
+    stageWidth / 2
+);
+
+const halfHeight = wasmBinary(
+    'op.divide',
+    stageHeight,
+    2,
+    stageHeight / 2
+);
+
+const distLeft = Math.max(0, wasmBinary(
+    'op.add',
+    halfWidth,
+    bounds.left,
+    halfWidth + bounds.left
+));
+
+const distTop = Math.max(0, wasmBinary(
+    'op.subtract',
+    halfHeight,
+    bounds.top,
+    halfHeight - bounds.top
+));
+
+const distRight = Math.max(0, wasmBinary(
+    'op.subtract',
+    halfWidth,
+    bounds.right,
+    halfWidth - bounds.right
+));
+
+const distBottom = Math.max(0, wasmBinary(
+    'op.add',
+    halfHeight,
+    bounds.bottom,
+    halfHeight + bounds.bottom
+));
+
         // Find the nearest edge.
         let nearestEdge = '';
         let minDist = Infinity;
