@@ -523,9 +523,14 @@ class Runtime extends EventEmitter {
         };
 
         this.wasmRuntime = new WASMRuntime();
+
         this.wasmOptions = {
-            enabled: true
+            enabled: true,
+        extended: true
         };
+
+        // Đồng bộ trạng thái bật/tắt giữa Runtime và WASM Runtime.
+        this.wasmRuntime.setEnabled(this.wasmOptions.enabled);
         
         this.debug = false;
 
