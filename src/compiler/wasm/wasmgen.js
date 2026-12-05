@@ -7,18 +7,28 @@
  * This backend does not replace the JavaScript compiler: anything it cannot
  * compile returns null (or stays a JavaScript input) so the caller falls back.
  *
- * Two tiers:
+ * Tiers:
  * - Core (always on): add, subtract, multiply, divide, abs, ceiling, floor,
- *   sqrt and root-level numeric comparisons. These are plain WASM instructions.
+ *   sqrt, the extendable arithmetic blocks and root-level numeric comparisons.
+ *   These are plain WASM instructions.
  * - Extended (options.extended === true): round (plain WASM instructions)
- *   plus mod / trig / exp / log / pow10, which call back into JavaScript
+ *   plus mod / pow / trig / exp / log / pow10, which call back into JavaScript
  *   through the "h" import namespace (see HOST_FUNCTIONS in wasmruntime.js).
+ * - Logic (options.logic === true): and / or / not / xor over numeric
+ *   comparisons, only when every value read from outside is side-effect free
+ *   (see isPureInput), because WASM cannot short-circuit like JavaScript.
  */
 
 const {InputOpcode, InputType} = require('../enums');
 
 const F64 = 0x7c;
 const I32 = 0x7f;
+
+/** i32.eqz, i32.and, i32.or, i32.xor */
+const I32_EQZ = 0x45;
+const I32_AND = 0x71;
+const I32_OR = 0x72;
+const I32_XOR = 0x73;
 
 /** f64.add, f64.sub, f64.mul, f64.div */
 const OPERATION_CODES = Object.freeze({
@@ -51,6 +61,19 @@ const COMPARISON_OPERATION_CODES = Object.freeze({
     [InputOpcode.OP_LESS]: 0x63
 });
 
+/** Logic: binary Boolean operations (i32). */
+const LOGIC_BINARY_CODES = Object.freeze({
+    [InputOpcode.OP_AND]: I32_AND,
+    [InputOpcode.OP_OR]: I32_OR
+});
+
+/** Logic: Boolean operations accepting an ordered list of operands (i32). */
+const LOGIC_EXTENDABLE_CODES = Object.freeze({
+    [InputOpcode.OP_AND_EXTENDABLE]: I32_AND,
+    [InputOpcode.OP_OR_EXTENDABLE]: I32_OR,
+    [InputOpcode.OP_XOR_EXTENDABLE]: I32_XOR
+});
+
 /** Extended: unary operations implemented by a JavaScript host function. */
 const HOST_UNARY_OPERATIONS = Object.freeze({
     [InputOpcode.OP_SIN]: 'sin',
@@ -71,11 +94,71 @@ const HOST_BINARY_OPERATIONS = Object.freeze({
     [InputOpcode.OP_POWER]: 'pow'
 });
 
+/** Number of arguments of each host function that takes two. */
+const HOST_ARITY = Object.freeze({
+    mod: 2,
+    pow: 2
+});
+
 /** Type index (in the generated type section) of each host function arity. */
 const HOST_TYPE_INDEX = Object.freeze({1: 1, 2: 2});
 
+/**
+ * Inputs that only read state and have no side effects. Reading them early,
+ * all together, gives the same result as JavaScript reading them lazily.
+ */
+const PURE_INPUT_OPCODES = new Set([
+    InputOpcode.PROCEDURE_ARGUMENT,
+    InputOpcode.VAR_GET,
+    InputOpcode.MOTION_X_GET,
+    InputOpcode.MOTION_Y_GET,
+    InputOpcode.MOTION_DIRECTION_GET,
+    InputOpcode.LOOKS_SIZE_GET,
+    InputOpcode.LOOKS_COSTUME_NUMBER,
+    InputOpcode.LOOKS_BACKDROP_NUMBER,
+    InputOpcode.SOUND_VOLUME
+].filter(opcode => opcode !== undefined));
+
+/** Casts that are pure when the value they cast is pure. */
+const PURE_CAST_OPCODES = new Set([
+    InputOpcode.CAST_NUMBER,
+    InputOpcode.CAST_NUMBER_OR_NAN,
+    InputOpcode.CAST_NUMBER_INDEX
+].filter(opcode => opcode !== undefined));
+
 const BASE64_ALPHABET =
     'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * @param {Object} table
+ * @param {*} opcode
+ * @returns {boolean}
+ */
+const has = (table, opcode) => Object.prototype.hasOwnProperty.call(table, opcode);
+
+/**
+ * Whether an input can be read ahead of time without changing behavior.
+ * @param {*} node
+ * @returns {boolean}
+ */
+const isPureInput = node => {
+    if (!node || !node.inputs) return false;
+    if (node.opcode === InputOpcode.CONSTANT) return true;
+    if (PURE_INPUT_OPCODES.has(node.opcode)) return true;
+    if (PURE_CAST_OPCODES.has(node.opcode)) return isPureInput(node.inputs.target);
+    return false;
+};
+
+/**
+ * Whether a node is a Boolean operation that the logic tier compiles.
+ * @param {*} node
+ * @returns {boolean}
+ */
+const isLogicOperation = node => Boolean(node) && (
+    node.opcode === InputOpcode.OP_NOT ||
+    has(LOGIC_BINARY_CODES, node.opcode) ||
+    has(LOGIC_EXTENDABLE_CODES, node.opcode)
+);
 
 /**
  * Encode bytes as base64 (no dependency on btoa/Buffer).
@@ -238,11 +321,16 @@ const generateBinaryOperation = opcode => {
  * If anything else is found, null is returned and the caller must use JS.
  *
  * @param {*} root
- * @param {{extended?: boolean}} [options]
+ * @param {{extended?: boolean, logic?: boolean}} [options]
  * @returns {WasmExpression|null}
  */
 const generateExpression = (root, options) => {
     const extended = Boolean(options && options.extended);
+    const logic = Boolean(options && options.logic);
+
+    // A logic expression reads all its inputs before WASM runs, so every
+    // input must be pure or JavaScript's short-circuiting would be lost.
+    const requirePureInputs = logic && isLogicOperation(root);
 
     /** @type {Array<*>} */
     const inputs = [];
@@ -278,19 +366,94 @@ const generateExpression = (root, options) => {
         const opcode = node.opcode;
 
         if (
-            Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode) ||
-            Object.prototype.hasOwnProperty.call(EXTENDABLE_OPERATION_CODES, opcode) ||
-            Object.prototype.hasOwnProperty.call(UNARY_OPERATION_CODES, opcode) ||
-            Object.prototype.hasOwnProperty.call(COMPARISON_OPERATION_CODES, opcode)
+            has(OPERATION_CODES, opcode) ||
+            has(EXTENDABLE_OPERATION_CODES, opcode) ||
+            has(UNARY_OPERATION_CODES, opcode) ||
+            has(COMPARISON_OPERATION_CODES, opcode)
         ) {
+            return true;
+        }
+
+        if (logic && isLogicOperation(node)) {
             return true;
         }
 
         return extended && (
             opcode === InputOpcode.OP_ROUND ||
-            Object.prototype.hasOwnProperty.call(HOST_UNARY_OPERATIONS, opcode) ||
-            Object.prototype.hasOwnProperty.call(HOST_BINARY_OPERATIONS, opcode)
+            has(HOST_UNARY_OPERATIONS, opcode) ||
+            has(HOST_BINARY_OPERATIONS, opcode)
         );
+    };
+
+    /**
+     * Generate instructions for a Boolean expression (leaves an i32).
+     * @param {*} node
+     * @returns {Token[]|null}
+     */
+    const generateBoolean = node => {
+        if (!node || typeof node.isAlwaysType !== 'function' || !node.inputs) {
+            return null;
+        }
+
+        const opcode = node.opcode;
+
+        // Numeric comparison: both operands must be guaranteed numbers.
+        if (has(COMPARISON_OPERATION_CODES, opcode)) {
+            const leftNode = node.inputs.left;
+            const rightNode = node.inputs.right;
+
+            if (
+                !leftNode || !rightNode ||
+                !leftNode.isAlwaysType(InputType.NUMBER) ||
+                !rightNode.isAlwaysType(InputType.NUMBER)
+            ) {
+                return null;
+            }
+
+            const left = generateInstructions(leftNode);
+            const right = generateInstructions(rightNode);
+
+            return left && right && [...left, ...right, COMPARISON_OPERATION_CODES[opcode]];
+        }
+
+        if (opcode === InputOpcode.OP_NOT) {
+            const operand = generateBoolean(node.inputs.operand);
+            return operand && [...operand, I32_EQZ];
+        }
+
+        if (has(LOGIC_BINARY_CODES, opcode)) {
+            const left = generateBoolean(node.inputs.left);
+            const right = generateBoolean(node.inputs.right);
+            return left && right && [...left, ...right, LOGIC_BINARY_CODES[opcode]];
+        }
+
+        if (has(LOGIC_EXTENDABLE_CODES, opcode)) {
+            const operands = node.inputs.operands;
+
+            // Zero or one operand keeps the original JavaScript behavior.
+            if (!Array.isArray(operands) || operands.length < 2) {
+                return null;
+            }
+
+            const first = generateBoolean(operands[0]);
+            if (!first) return null;
+
+            const instructions = [...first];
+
+            for (let i = 1; i < operands.length; i++) {
+                const generated = generateBoolean(operands[i]);
+
+                if (!generated) {
+                    return null;
+                }
+
+                instructions.push(...generated, LOGIC_EXTENDABLE_CODES[opcode]);
+            }
+
+            return instructions;
+        }
+
+        return null;
     };
 
     /**
@@ -316,11 +479,12 @@ const generateExpression = (root, options) => {
         }
 
         const opcode = node.opcode;
-        // Compile ordered numeric operands.
-        // Compile ordered numeric operands.
+
+        // Compile ordered numeric operands. Exponentiation needs the host
+        // pow function, so it is only compiled in extended mode.
         if (
-            Object.prototype.hasOwnProperty.call(EXTENDABLE_OPERATION_CODES, opcode) ||
-            opcode === InputOpcode.OP_POWER
+            has(EXTENDABLE_OPERATION_CODES, opcode) ||
+            (extended && opcode === InputOpcode.OP_POWER)
         ) {
             const operands = node.inputs.operands;
 
@@ -375,12 +539,10 @@ const generateExpression = (root, options) => {
 
             return instructions;
         }
+
         // Comparisons are only compiled at the root level.
         // Both operands must be guaranteed numeric values.
-        if (
-            node === root &&
-            Object.prototype.hasOwnProperty.call(COMPARISON_OPERATION_CODES, opcode)
-        ) {
+        if (node === root && has(COMPARISON_OPERATION_CODES, opcode)) {
             const leftNode = node.inputs.left;
             const rightNode = node.inputs.right;
 
@@ -402,12 +564,12 @@ const generateExpression = (root, options) => {
             return [...left, ...right, COMPARISON_OPERATION_CODES[opcode]];
         }
 
-        if (Object.prototype.hasOwnProperty.call(UNARY_OPERATION_CODES, opcode)) {
+        if (has(UNARY_OPERATION_CODES, opcode)) {
             const value = generateInstructions(node.inputs.value);
             return value && [...value, UNARY_OPERATION_CODES[opcode]];
         }
 
-        if (Object.prototype.hasOwnProperty.call(OPERATION_CODES, opcode)) {
+        if (has(OPERATION_CODES, opcode)) {
             const left = generateInstructions(node.inputs.left);
             const right = generateInstructions(node.inputs.right);
             return left && right && [...left, ...right, OPERATION_CODES[opcode]];
@@ -432,13 +594,13 @@ const generateExpression = (root, options) => {
                 ];
             }
 
-            if (Object.prototype.hasOwnProperty.call(HOST_UNARY_OPERATIONS, opcode)) {
+            if (has(HOST_UNARY_OPERATIONS, opcode)) {
                 const value = generateInstructions(node.inputs.value);
                 if (!value) return null;
                 return [...value, 0x10, {import: importIndex(HOST_UNARY_OPERATIONS[opcode])}];
             }
 
-            if (Object.prototype.hasOwnProperty.call(HOST_BINARY_OPERATIONS, opcode)) {
+            if (has(HOST_BINARY_OPERATIONS, opcode)) {
                 const left = generateInstructions(node.inputs.left);
                 const right = generateInstructions(node.inputs.right);
                 if (!left || !right) return null;
@@ -449,6 +611,10 @@ const generateExpression = (root, options) => {
         // Unsupported expressions remain JavaScript inputs.
         // JavaScript evaluates them before calling WASM.
         if (node.isAlwaysType(InputType.NUMBER)) {
+            if (requirePureInputs && !isPureInput(node)) {
+                return null;
+            }
+
             const index = inputs.length;
             inputs.push(node);
             return [0x20, {param: index}];
@@ -463,7 +629,9 @@ const generateExpression = (root, options) => {
         return null;
     }
 
-    const rawInstructions = generateInstructions(root);
+    const rawInstructions = isLogicOperation(root) ?
+        generateBoolean(root) :
+        generateInstructions(root);
 
     if (!rawInstructions) {
         return null;
@@ -484,11 +652,10 @@ const generateExpression = (root, options) => {
         }
     }
 
-    // Comparisons return i32. Numeric expressions return f64.
-    const returnsBoolean = Object.prototype.hasOwnProperty.call(
-        COMPARISON_OPERATION_CODES,
-        root.opcode
-    );
+    // Comparisons and logic return i32. Numeric expressions return f64.
+    const returnsBoolean =
+        has(COMPARISON_OPERATION_CODES, root.opcode) ||
+        isLogicOperation(root);
     const resultType = returnsBoolean ? I32 : F64;
 
     const mainType = [
@@ -509,10 +676,6 @@ const generateExpression = (root, options) => {
         ...types.flat()
     ]);
 
-    const HOST_ARITY = {
-        mod: 2,
-        pow: 2
-    };
     const importSection = hostImports.length === 0 ? [] : createSection(2, [
         ...encodeU32(hostImports.length),
         ...hostImports.flatMap(name => [
@@ -569,8 +732,11 @@ module.exports = {
     encodeBase64,
     decodeBase64,
     OPERATION_CODES,
+    EXTENDABLE_OPERATION_CODES,
     UNARY_OPERATION_CODES,
     COMPARISON_OPERATION_CODES,
+    LOGIC_BINARY_CODES,
+    LOGIC_EXTENDABLE_CODES,
     HOST_UNARY_OPERATIONS,
     HOST_BINARY_OPERATIONS
 };
