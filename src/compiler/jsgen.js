@@ -1767,9 +1767,49 @@ class JSGenerator {
             this.source += `runtime.ext_scratch3_motion._ifOnEdgeBounce(target);\n`;
             break;
             
-        case StackOpcode.MOTION_GLIDE:
+
+        case StackOpcode.MOTION_GLIDE: {
+            const durationCode = this.descendInput(node.seconds);
+
+            // motion_glideto có node.to; motion_glidesecstoxy có node.x và node.y.
+            const destinationCode = node.to
+                ? `
+                    const destination = ${this.descendInput(node.to)};
+
+                    if (destination === '_mouse_') {
+                        endX = runtime.ioDevices.mouse.getScratchX(target);
+                        endY = runtime.ioDevices.mouse.getScratchY(target);
+                    } else if (destination === '_random_') {
+                        endX = Math.round(
+                            runtime.stageWidth * (Math.random() - 0.5)
+                        );
+                        endY = Math.round(
+                            runtime.stageHeight * (Math.random() - 0.5)
+                        );
+                    } else {
+                        const destinationTarget =
+                            runtime.getSpriteTargetByName(String(destination));
+
+                        if (!destinationTarget) {
+                            break;
+                        }
+
+                        endX = destinationTarget.x;
+                        endY = destinationTarget.y;
+                    }
+                `
+                : `
+                    endX = ${this.descendInput(node.x)};
+                    endY = ${this.descendInput(node.y)};
+                `;
+
             this.source += `{
                 const stackFrame = thread.peekStackFrame();
+
+                if (!stackFrame) {
+                    break;
+                }
+
                 const wasm = runtime.wasmOptions &&
                     runtime.wasmOptions.enabled &&
                     runtime.wasmRuntime;
@@ -1782,45 +1822,13 @@ class JSGenerator {
                     return result === undefined ? fallback : result;
                 };
 
-                if (!stackFrame) {
-                    break;
-                }
-
                 if (typeof stackFrame.motionGlideStartTime === 'undefined') {
                     let endX;
                     let endY;
 
-                    if (${Object.prototype.hasOwnProperty.call ? 'true' : 'true'}) {
-                        ${'if (node.to) {'}
-                            const destination = ${'${this.descendInput(node.to)}'};
-                            if (destination === '_mouse_') {
-                                endX = runtime.ioDevices.mouse.getScratchX(target);
-                                endY = runtime.ioDevices.mouse.getScratchY(target);
-                            } else if (destination === '_random_') {
-                                endX = Math.round(
-                                    runtime.stageWidth * (Math.random() - 0.5)
-                                );
-                                endY = Math.round(
-                                    runtime.stageHeight * (Math.random() - 0.5)
-                                );
-                            } else {
-                                const destinationTarget =
-                                    runtime.getSpriteTargetByName(String(destination));
+                    ${destinationCode}
 
-                                if (!destinationTarget) {
-                                    break;
-                                }
-
-                                endX = destinationTarget.x;
-                                endY = destinationTarget.y;
-                            }
-                        ${'} else {'}
-                            endX = ${'${this.descendInput(node.x)}'};
-                            endY = ${'${this.descendInput(node.y)}'};
-                        ${'}'}
-                    }
-
-                    const duration = ${'${this.descendInput(node.seconds)}'};
+                    const duration = ${durationCode};
 
                     stackFrame.motionGlideStartX = target.x;
                     stackFrame.motionGlideStartY = target.y;
@@ -1834,13 +1842,13 @@ class JSGenerator {
                     } else {
                         yield;
                     }
-               } else {
+                } else {
                     const elapsed =
                         (Date.now() - stackFrame.motionGlideStartTime) / 1000;
 
                     const duration = stackFrame.motionGlideDuration;
 
-                    if (elapsed >= duration) {
+                    if (!(elapsed < duration)) {
                         target.setXY(
                             stackFrame.motionGlideEndX,
                             stackFrame.motionGlideEndY
@@ -1852,14 +1860,16 @@ class JSGenerator {
                             'op.subtract',
                             stackFrame.motionGlideEndX,
                             stackFrame.motionGlideStartX,
-                            stackFrame.motionGlideEndX - stackFrame.motionGlideStartX
+                            stackFrame.motionGlideEndX -
+                                stackFrame.motionGlideStartX
                         );
 
                         const deltaY = wasmBinary(
                             'op.subtract',
                             stackFrame.motionGlideEndY,
                             stackFrame.motionGlideStartY,
-                            stackFrame.motionGlideEndY - stackFrame.motionGlideStartY
+                            stackFrame.motionGlideEndY -
+                                stackFrame.motionGlideStartY
                         );
 
                         const offsetX = wasmBinary(
@@ -1896,6 +1906,7 @@ class JSGenerator {
                 }
             }\n`;
             break;
+        }
         case StackOpcode.MOTION_GOTO:
             this.source += `{
                 const destination = ${this.descendInput(node.to)};
