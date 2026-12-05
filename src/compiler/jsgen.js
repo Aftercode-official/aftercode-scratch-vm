@@ -420,6 +420,120 @@ class JSGenerator {
             () => `${operator}(${this.descendInput(block.inputs.value)})`
         );
     }
+        /**
+     * Compile a Boolean expression (and, or, not, xor over numeric comparisons)
+     * with optional WASM acceleration. Only used when
+     * runtime.wasmOptions.extended is true. The whole expression becomes one
+     * WASM call, and every input must be side-effect free (checked by
+     * generateExpression) because WASM cannot short-circuit like JavaScript.
+     * Falls back to JavaScript on the same already evaluated inputs.
+     *
+     * @param {IntermediateInput} block
+     * @param {() => string} legacySource Builds the original pure-JavaScript source.
+     * @returns {string}
+     */
+    descendWasmLogic (block, legacySource) {
+        const options = this.target.runtime.wasmOptions;
+
+        if (!options || !options.extended) {
+            return legacySource();
+        }
+
+        const expression = generateExpression(block, {logic: true});
+
+        if (!expression) {
+            return legacySource();
+        }
+
+        const inputIndexes = new Map(
+            expression.inputs.map((input, index) => [input, index])
+        );
+
+        /** @type {Record<string, string>} */
+        const binaryOperators = {
+            [InputOpcode.OP_ADD]: '+',
+            [InputOpcode.OP_SUBTRACT]: '-',
+            [InputOpcode.OP_MULTIPLY]: '*',
+            [InputOpcode.OP_DIVIDE]: '/',
+            [InputOpcode.OP_EQUALS]: '===',
+            [InputOpcode.OP_GREATER]: '>',
+            [InputOpcode.OP_LESS]: '<',
+            [InputOpcode.OP_AND]: '&&',
+            [InputOpcode.OP_OR]: '||'
+        };
+        /** @type {Record<string, string>} */
+        const unaryFunctions = {
+            [InputOpcode.OP_ABS]: 'Math.abs',
+            [InputOpcode.OP_CEILING]: 'Math.ceil',
+            [InputOpcode.OP_FLOOR]: 'Math.floor',
+            [InputOpcode.OP_SQRT]: 'Math.sqrt'
+        };
+        /** @type {Record<string, string>} */
+        const joinedOperators = {
+            [InputOpcode.OP_ADD_EXTENDABLE]: ' + ',
+            [InputOpcode.OP_SUBTRACT_EXTENDABLE]: ' - ',
+            [InputOpcode.OP_MULTIPLY_EXTENDABLE]: ' * ',
+            [InputOpcode.OP_DIVIDE_EXTENDABLE]: ' / ',
+            [InputOpcode.OP_AND_EXTENDABLE]: ' && ',
+            [InputOpcode.OP_OR_EXTENDABLE]: ' || ',
+            [InputOpcode.OP_XOR_EXTENDABLE]: ' !== '
+        };
+
+        /**
+         * Generate the JavaScript fallback using already evaluated inputs.
+         * @param {IntermediateInput} node
+         * @returns {string}
+         */
+        const generateFallback = node => {
+            if (inputIndexes.has(node)) {
+                return `args[${inputIndexes.get(node)}]`;
+            }
+
+            const opcode = node.opcode;
+            const nodeInputs = node.inputs;
+
+            if (opcode === InputOpcode.CONSTANT) {
+                return this.descendInput(node);
+            }
+            if (opcode === InputOpcode.OP_NOT) {
+                return `!${generateFallback(nodeInputs.operand)}`;
+            }
+            if (binaryOperators[opcode]) {
+                return `(${generateFallback(nodeInputs.left)} ${binaryOperators[opcode]} ${generateFallback(nodeInputs.right)})`;
+            }
+            if (unaryFunctions[opcode]) {
+                return `${unaryFunctions[opcode]}(${generateFallback(nodeInputs.value)})`;
+            }
+            if (joinedOperators[opcode]) {
+                const operands = nodeInputs.operands.map(operand => generateFallback(operand));
+                return `(${operands.join(joinedOperators[opcode])})`;
+            }
+
+            throw new Error(`JS: No JavaScript fallback for WASM opcode ${opcode}`);
+        };
+
+        const fallback = generateFallback(block);
+        const argumentsList = expression.inputs
+            .map(input => this.descendInput(input))
+            .join(', ');
+
+        return `((...args) => {
+            const wasm = runtime.wasmOptions &&
+                runtime.wasmOptions.enabled &&
+                runtime.wasmRuntime;
+
+            const result = wasm
+                ? wasm.runExpressionSync({
+                    bytes: ${JSON.stringify(expression.base64)},
+                    inputs: args
+                }, args)
+                : undefined;
+
+            return result === undefined
+                ? ${fallback}
+                : (result !== 0);
+        })(${argumentsList})`;
+    }
     /**
      * @param {IntermediateInput} block Input node to compile.
      * @returns {string} Compiled input.
@@ -785,7 +899,7 @@ class JSGenerator {
         case InputOpcode.OP_ADD:
             return this.descendBinaryOperation(block, '+');
         case InputOpcode.OP_AND:
-            return `(${this.descendInput(node.left)} && ${this.descendInput(node.right)})`;
+            return this.descendWasmLogic(block, () => `(${this.descendInput(node.left)} && ${this.descendInput(node.right)})`);
         case InputOpcode.OP_ASIN:
             return this.descendWasmOperation(block, () => `((Math.asin(${this.descendInput(node.value)}) * 180) / Math.PI)`);
         case InputOpcode.OP_ATAN:
@@ -892,9 +1006,9 @@ class JSGenerator {
         case InputOpcode.OP_MULTIPLY:
             return this.descendBinaryOperation(block, '*');
         case InputOpcode.OP_NOT:
-            return `!${this.descendInput(node.operand)}`;
+            return this.descendWasmLogic(block, () => `!${this.descendInput(node.operand)}`);
         case InputOpcode.OP_OR:
-            return `(${this.descendInput(node.left)} || ${this.descendInput(node.right)})`;
+            return this.descendWasmLogic(block, () => `(${this.descendInput(node.left)} || ${this.descendInput(node.right)})`);
         case InputOpcode.OP_RANDOM:
             if (node.useInts) {
                 return `randomInt(${this.descendInput(node.low)}, ${this.descendInput(node.high)})`;
@@ -952,19 +1066,19 @@ class JSGenerator {
             if (node.count === 0) return 'true';
             /** @type {IntermediateInput[]} */
             const operands = node.operands;
-            return `(${operands.map(o => this.descendInput(o)).join(' && ')})`;
+            return this.descendWasmLogic(block, () => `(${operands.map(o => this.descendInput(o)).join(' && ')})`);
         }
         case InputOpcode.OP_OR_EXTENDABLE: {
             if (node.count === 0) return 'false';
             /** @type {IntermediateInput[]} */
             const operands = node.operands;
-            return `(${operands.map(o => this.descendInput(o)).join(' || ')})`;
+            return this.descendWasmLogic(block, () => `(${operands.map(o => this.descendInput(o)).join(' || ')})`);
         }
         case InputOpcode.OP_XOR_EXTENDABLE: {
             if (node.count === 0) return 'false';
             /** @type {IntermediateInput[]} */
             const operands = node.operands;
-            return `(${operands.map(o => this.descendInput(o)).join(' !== ')})`;
+            return this.descendWasmLogic(block, () => `(${operands.map(o => this.descendInput(o)).join(' !== ')})`);
         }
         case InputOpcode.OP_JOIN_EXTENDABLE: {
             if (node.count === 0) return '""';
