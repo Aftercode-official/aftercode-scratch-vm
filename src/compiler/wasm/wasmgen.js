@@ -21,111 +21,27 @@
 
 const {InputOpcode, InputType} = require('../enums');
 
+const {
+    I32_EQZ,
+    I32_AND,
+    I32_OR,
+    I32_XOR,
+    OPERATION_CODES,
+    EXTENDABLE_OPERATION_CODES,
+    UNARY_OPERATION_CODES,
+    COMPARISON_OPERATION_CODES,
+    LOGIC_BINARY_CODES,
+    LOGIC_EXTENDABLE_CODES,
+    HOST_UNARY_OPERATIONS,
+    HOST_BINARY_OPERATIONS,
+    HOST_ARITY,
+    HOST_TYPE_INDEX,
+    PURE_INPUT_OPCODES,
+    PURE_CAST_OPCODES
+} = require('./registry/opcode-registry');
+
 const F64 = 0x7c;
 const I32 = 0x7f;
-
-/** i32.eqz, i32.and, i32.or, i32.xor */
-const I32_EQZ = 0x45;
-const I32_AND = 0x71;
-const I32_OR = 0x72;
-const I32_XOR = 0x73;
-
-/** f64.add, f64.sub, f64.mul, f64.div */
-const OPERATION_CODES = Object.freeze({
-    [InputOpcode.OP_ADD]: 0xa0,
-    [InputOpcode.OP_SUBTRACT]: 0xa1,
-    [InputOpcode.OP_MULTIPLY]: 0xa2,
-    [InputOpcode.OP_DIVIDE]: 0xa3
-});
-
-/** Operations accepting an ordered list of numeric operands. */
-const EXTENDABLE_OPERATION_CODES = Object.freeze({
-    [InputOpcode.OP_ADD_EXTENDABLE]: 0xa0,
-    [InputOpcode.OP_SUBTRACT_EXTENDABLE]: 0xa1,
-    [InputOpcode.OP_MULTIPLY_EXTENDABLE]: 0xa2,
-    [InputOpcode.OP_DIVIDE_EXTENDABLE]: 0xa3
-});
-
-/** f64.abs, f64.ceil, f64.floor, f64.sqrt */
-const UNARY_OPERATION_CODES = Object.freeze({
-    [InputOpcode.OP_ABS]: 0x99,
-    [InputOpcode.OP_CEILING]: 0x9b,
-    [InputOpcode.OP_FLOOR]: 0x9c,
-    [InputOpcode.OP_SQRT]: 0x9f
-});
-
-/** f64.eq, f64.lt, f64.gt (return i32) */
-const COMPARISON_OPERATION_CODES = Object.freeze({
-    [InputOpcode.OP_EQUALS]: 0x61,
-    [InputOpcode.OP_GREATER]: 0x64,
-    [InputOpcode.OP_LESS]: 0x63
-});
-
-/** Logic: binary Boolean operations (i32). */
-const LOGIC_BINARY_CODES = Object.freeze({
-    [InputOpcode.OP_AND]: I32_AND,
-    [InputOpcode.OP_OR]: I32_OR
-});
-
-/** Logic: Boolean operations accepting an ordered list of operands (i32). */
-const LOGIC_EXTENDABLE_CODES = Object.freeze({
-    [InputOpcode.OP_AND_EXTENDABLE]: I32_AND,
-    [InputOpcode.OP_OR_EXTENDABLE]: I32_OR,
-    [InputOpcode.OP_XOR_EXTENDABLE]: I32_XOR
-});
-
-/** Extended: unary operations implemented by a JavaScript host function. */
-const HOST_UNARY_OPERATIONS = Object.freeze({
-    [InputOpcode.OP_SIN]: 'sin',
-    [InputOpcode.OP_COS]: 'cos',
-    [InputOpcode.OP_TAN]: 'tan',
-    [InputOpcode.OP_ASIN]: 'asin',
-    [InputOpcode.OP_ACOS]: 'acos',
-    [InputOpcode.OP_ATAN]: 'atan',
-    [InputOpcode.OP_POW_E]: 'exp',
-    [InputOpcode.OP_LOG_E]: 'log',
-    [InputOpcode.OP_LOG_10]: 'log10',
-    [InputOpcode.OP_POW_10]: 'pow10'
-});
-
-/** Extended: binary operations implemented by a JavaScript host function. */
-const HOST_BINARY_OPERATIONS = Object.freeze({
-    [InputOpcode.OP_MOD]: 'mod',
-    [InputOpcode.OP_POWER]: 'pow'
-});
-
-/** Number of arguments of each host function that takes two. */
-const HOST_ARITY = Object.freeze({
-    mod: 2,
-    pow: 2
-});
-
-/** Type index (in the generated type section) of each host function arity. */
-const HOST_TYPE_INDEX = Object.freeze({1: 1, 2: 2});
-
-/**
- * Inputs that only read state and have no side effects. Reading them early,
- * all together, gives the same result as JavaScript reading them lazily.
- */
-const PURE_INPUT_OPCODES = new Set([
-    InputOpcode.PROCEDURE_ARGUMENT,
-    InputOpcode.VAR_GET,
-    InputOpcode.MOTION_X_GET,
-    InputOpcode.MOTION_Y_GET,
-    InputOpcode.MOTION_DIRECTION_GET,
-    InputOpcode.LOOKS_SIZE_GET,
-    InputOpcode.LOOKS_COSTUME_NUMBER,
-    InputOpcode.LOOKS_BACKDROP_NUMBER,
-    InputOpcode.SOUND_VOLUME
-].filter(opcode => opcode !== undefined));
-
-/** Casts that are pure when the value they cast is pure. */
-const PURE_CAST_OPCODES = new Set([
-    InputOpcode.CAST_NUMBER,
-    InputOpcode.CAST_NUMBER_OR_NAN,
-    InputOpcode.CAST_NUMBER_INDEX
-].filter(opcode => opcode !== undefined));
-
 const BASE64_ALPHABET =
     'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
