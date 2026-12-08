@@ -1,3 +1,4 @@
+
 // @ts-check
 
 /**
@@ -22,6 +23,18 @@
 const {InputOpcode, InputType} = require('../enums');
 
 const {
+    F64,
+    I32,
+    MODULE_HEADER,
+    encodeU32,
+    createSection,
+    encodeName,
+    encodeFloat64,
+    encodeBase64,
+    decodeBase64
+} = require('./core/wasm-binary');
+
+const {
     I32_EQZ,
     I32_AND,
     I32_OR,
@@ -39,11 +52,6 @@ const {
     PURE_INPUT_OPCODES,
     PURE_CAST_OPCODES
 } = require('./registry/opcode-registry');
-
-const F64 = 0x7c;
-const I32 = 0x7f;
-const BASE64_ALPHABET =
-    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 /**
  * @param {Object} table
@@ -77,110 +85,6 @@ const isLogicOperation = node => Boolean(node) && (
 );
 
 /**
- * Encode bytes as base64 (no dependency on btoa/Buffer).
- * @param {ArrayLike<number>} bytes
- * @returns {string}
- */
-const encodeBase64 = bytes => {
-    let out = '';
-    for (let i = 0; i < bytes.length; i += 3) {
-        const a = bytes[i];
-        const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
-        const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
-        out += BASE64_ALPHABET[a >> 2];
-        out += BASE64_ALPHABET[((a & 3) << 4) | (b >> 4)];
-        out += i + 1 < bytes.length ? BASE64_ALPHABET[((b & 15) << 2) | (c >> 6)] : '=';
-        out += i + 2 < bytes.length ? BASE64_ALPHABET[c & 63] : '=';
-    }
-    return out;
-};
-
-/**
- * Decode base64 produced by encodeBase64.
- * @param {string} text
- * @returns {Uint8Array}
- */
-const decodeBase64 = text => {
-    const clean = text.replace(new RegExp('=+$'), '');
-    const bytes = new Uint8Array(Math.floor((clean.length * 3) / 4));
-    let buffer = 0;
-    let bits = 0;
-    let index = 0;
-    for (let i = 0; i < clean.length; i++) {
-        const value = BASE64_ALPHABET.indexOf(clean[i]);
-        if (value < 0) throw new Error('Invalid base64 character.');
-        buffer = (buffer << 6) | value;
-        bits += 6;
-        if (bits >= 8) {
-            bits -= 8;
-            bytes[index++] = (buffer >> bits) & 0xff;
-        }
-    }
-    return bytes.subarray(0, index);
-};
-
-/**
- * Encode an unsigned integer using LEB128.
- * @param {number} value
- * @returns {number[]}
- */
-const encodeU32 = value => {
-    const bytes = [];
-
-    do {
-        let byte = value & 0x7f;
-        value >>>= 7;
-
-        if (value !== 0) {
-            byte |= 0x80;
-        }
-
-        bytes.push(byte);
-    } while (value !== 0);
-
-    return bytes;
-};
-
-/**
- * Create a WebAssembly section.
- * @param {number} id
- * @param {number[]} payload
- * @returns {number[]}
- */
-const createSection = (id, payload) => [
-    id,
-    ...encodeU32(payload.length),
-    ...payload
-];
-
-/**
- * Encode a string as a WASM name (length-prefixed ASCII).
- * @param {string} text
- * @returns {number[]}
- */
-const encodeName = text => [
-    ...encodeU32(text.length),
-    ...Array.from(text, ch => ch.charCodeAt(0))
-];
-
-/**
- * Encode a numeric constant as f64.const.
- * @param {number} value
- * @returns {number[]}
- */
-const encodeFloat64 = value => {
-    const view = new DataView(new ArrayBuffer(8));
-    view.setFloat64(0, value, true);
-    return [0x44, ...Array.from(new Uint8Array(view.buffer))];
-};
-
-const MODULE_HEADER = [
-    // WebAssembly magic number and version.
-    0x00, 0x61, 0x73, 0x6d,
-    0x01, 0x00, 0x00, 0x00
-];
-
-/**
  * Generate a WebAssembly module for a binary f64 operation.
  *
  * The generated module exports:
@@ -198,12 +102,16 @@ const generateBinaryOperation = opcode => {
 
     // Type: (f64, f64) -> f64
     const typeSection = createSection(1, [1, 0x60, 2, F64, F64, 1, F64]);
+
     // One function using type index 0.
     const functionSection = createSection(3, [1, 0]);
+
     // Export the function as "run".
     const exportSection = createSection(7, [1, ...encodeName('run'), 0, 0]);
+
     // local.get 0, local.get 1, operation, end
     const functionBody = [0, 0x20, 0, 0x20, 1, wasmOpcode, 0x0b];
+
     const codeSection = createSection(10, [
         1,
         functionBody.length,
@@ -250,14 +158,17 @@ const generateExpression = (root, options) => {
 
     /** @type {Array<*>} */
     const inputs = [];
+
     /** @type {string[]} */
     const hostImports = [];
+
     let localCount = 0;
 
     /**
      * Local variables are addressed after the parameters, whose count is only
      * known at the end, so they are emitted as {local: n} tokens and resolved later.
-     * @typedef {number|{local: number}} Token
+     *
+     * @typedef {number|{local: number}|{param: number}|{import: number}} Token
      */
 
     /** @returns {number} */
@@ -269,16 +180,22 @@ const generateExpression = (root, options) => {
      */
     const importIndex = name => {
         let index = hostImports.indexOf(name);
+
         if (index < 0) {
             index = hostImports.length;
             hostImports.push(name);
         }
+
         return index;
     };
 
-    /** @param {*} node */
+    /**
+     * @param {*} node
+     * @returns {boolean}
+     */
     const isOperation = node => {
         if (!node) return false;
+
         const opcode = node.opcode;
 
         if (
@@ -303,6 +220,7 @@ const generateExpression = (root, options) => {
 
     /**
      * Generate instructions for a Boolean expression (leaves an i32).
+     *
      * @param {*} node
      * @returns {Token[]|null}
      */
@@ -329,18 +247,31 @@ const generateExpression = (root, options) => {
             const left = generateInstructions(leftNode);
             const right = generateInstructions(rightNode);
 
-            return left && right && [...left, ...right, COMPARISON_OPERATION_CODES[opcode]];
+            return left && right && [
+                ...left,
+                ...right,
+                COMPARISON_OPERATION_CODES[opcode]
+            ];
         }
 
         if (opcode === InputOpcode.OP_NOT) {
             const operand = generateBoolean(node.inputs.operand);
-            return operand && [...operand, I32_EQZ];
+
+            return operand && [
+                ...operand,
+                I32_EQZ
+            ];
         }
 
         if (has(LOGIC_BINARY_CODES, opcode)) {
             const left = generateBoolean(node.inputs.left);
             const right = generateBoolean(node.inputs.right);
-            return left && right && [...left, ...right, LOGIC_BINARY_CODES[opcode]];
+
+            return left && right && [
+                ...left,
+                ...right,
+                LOGIC_BINARY_CODES[opcode]
+            ];
         }
 
         if (has(LOGIC_EXTENDABLE_CODES, opcode)) {
@@ -352,6 +283,7 @@ const generateExpression = (root, options) => {
             }
 
             const first = generateBoolean(operands[0]);
+
             if (!first) return null;
 
             const instructions = [...first];
@@ -363,7 +295,10 @@ const generateExpression = (root, options) => {
                     return null;
                 }
 
-                instructions.push(...generated, LOGIC_EXTENDABLE_CODES[opcode]);
+                instructions.push(
+                    ...generated,
+                    LOGIC_EXTENDABLE_CODES[opcode]
+                );
             }
 
             return instructions;
@@ -374,6 +309,7 @@ const generateExpression = (root, options) => {
 
     /**
      * Generate instructions for an IR expression.
+     *
      * @param {*} node
      * @returns {Token[]|null}
      */
@@ -439,6 +375,7 @@ const generateExpression = (root, options) => {
             const operation = EXTENDABLE_OPERATION_CODES[opcode];
 
             const first = generateInstructions(operands[0]);
+
             if (!first) return null;
 
             instructions.push(...first);
@@ -450,7 +387,10 @@ const generateExpression = (root, options) => {
                     return null;
                 }
 
-                instructions.push(...generated, operation);
+                instructions.push(
+                    ...generated,
+                    operation
+                );
             }
 
             return instructions;
@@ -477,18 +417,31 @@ const generateExpression = (root, options) => {
                 return null;
             }
 
-            return [...left, ...right, COMPARISON_OPERATION_CODES[opcode]];
+            return [
+                ...left,
+                ...right,
+                COMPARISON_OPERATION_CODES[opcode]
+            ];
         }
 
         if (has(UNARY_OPERATION_CODES, opcode)) {
             const value = generateInstructions(node.inputs.value);
-            return value && [...value, UNARY_OPERATION_CODES[opcode]];
+
+            return value && [
+                ...value,
+                UNARY_OPERATION_CODES[opcode]
+            ];
         }
 
         if (has(OPERATION_CODES, opcode)) {
             const left = generateInstructions(node.inputs.left);
             const right = generateInstructions(node.inputs.right);
-            return left && right && [...left, ...right, OPERATION_CODES[opcode]];
+
+            return left && right && [
+                ...left,
+                ...right,
+                OPERATION_CODES[opcode]
+            ];
         }
 
         if (extended) {
@@ -496,15 +449,21 @@ const generateExpression = (root, options) => {
                 // Math.round: round half toward +Infinity, keeping the sign of zero.
                 //   r = floor(x); result = copysign((x - r >= 0.5) ? r + 1 : r, x)
                 const value = generateInstructions(node.inputs.value);
+
                 if (!value) return null;
+
                 const x = {local: newLocal()};
                 const r = {local: newLocal()};
+
                 return [
-                    ...value, 0x21, x, // x = value
+                    ...value,
+                    0x21, x, // x = value
                     0x20, x, 0x9c, 0x21, r, // r = floor(x)
-                    0x20, r, ...encodeFloat64(1), 0xa0, // r + 1   (selected when cond != 0)
-                    0x20, r, // r       (selected when cond == 0)
-                    0x20, x, 0x20, r, 0xa1, ...encodeFloat64(0.5), 0x66, // (x - r) >= 0.5
+                    0x20, r, ...encodeFloat64(1), 0xa0, // r + 1
+                    0x20, r, // r
+                    0x20, x, 0x20, r, 0xa1,
+                    ...encodeFloat64(0.5),
+                    0x66, // (x - r) >= 0.5
                     0x1b, // select
                     0x20, x, 0xa6 // copysign(result, x)
                 ];
@@ -512,15 +471,28 @@ const generateExpression = (root, options) => {
 
             if (has(HOST_UNARY_OPERATIONS, opcode)) {
                 const value = generateInstructions(node.inputs.value);
+
                 if (!value) return null;
-                return [...value, 0x10, {import: importIndex(HOST_UNARY_OPERATIONS[opcode])}];
+
+                return [
+                    ...value,
+                    0x10,
+                    {import: importIndex(HOST_UNARY_OPERATIONS[opcode])}
+                ];
             }
 
             if (has(HOST_BINARY_OPERATIONS, opcode)) {
                 const left = generateInstructions(node.inputs.left);
                 const right = generateInstructions(node.inputs.right);
+
                 if (!left || !right) return null;
-                return [...left, ...right, 0x10, {import: importIndex(HOST_BINARY_OPERATIONS[opcode])}];
+
+                return [
+                    ...left,
+                    ...right,
+                    0x10,
+                    {import: importIndex(HOST_BINARY_OPERATIONS[opcode])}
+                ];
             }
         }
 
@@ -532,8 +504,13 @@ const generateExpression = (root, options) => {
             }
 
             const index = inputs.length;
+
             inputs.push(node);
-            return [0x20, {param: index}];
+
+            return [
+                0x20,
+                {param: index}
+            ];
         }
 
         return null;
@@ -555,6 +532,7 @@ const generateExpression = (root, options) => {
 
     // Resolve tokens now that the parameter count is known.
     const instructions = [];
+
     for (const token of /** @type {Array<*>} */ (rawInstructions)) {
         if (typeof token === 'number') {
             instructions.push(token);
@@ -572,6 +550,7 @@ const generateExpression = (root, options) => {
     const returnsBoolean =
         has(COMPARISON_OPERATION_CODES, root.opcode) ||
         isLogicOperation(root);
+
     const resultType = returnsBoolean ? I32 : F64;
 
     const mainType = [
@@ -585,22 +564,28 @@ const generateExpression = (root, options) => {
     // Types: main function, then (f64)->f64 and (f64,f64)->f64 for host imports.
     const types = hostImports.length === 0 ?
         [mainType] :
-        [mainType, [0x60, 1, F64, 1, F64], [0x60, 2, F64, F64, 1, F64]];
+        [
+            mainType,
+            [0x60, 1, F64, 1, F64],
+            [0x60, 2, F64, F64, 1, F64]
+        ];
 
     const typeSection = createSection(1, [
         ...encodeU32(types.length),
         ...types.flat()
     ]);
 
-    const importSection = hostImports.length === 0 ? [] : createSection(2, [
-        ...encodeU32(hostImports.length),
-        ...hostImports.flatMap(name => [
-            ...encodeName('h'),
-            ...encodeName(name),
-            0x00, // function import
-            HOST_TYPE_INDEX[/** @type {1|2} */ (HOST_ARITY[name] || 1)]
-        ])
-    ]);
+    const importSection = hostImports.length === 0 ?
+        [] :
+        createSection(2, [
+            ...encodeU32(hostImports.length),
+            ...hostImports.flatMap(name => [
+                ...encodeName('h'),
+                ...encodeName(name),
+                0x00, // function import
+                HOST_TYPE_INDEX[/** @type {1|2} */ (HOST_ARITY[name] || 1)]
+            ])
+        ]);
 
     const functionSection = createSection(3, [1, 0]);
 
@@ -616,7 +601,11 @@ const generateExpression = (root, options) => {
         [0] :
         [1, ...encodeU32(localCount), F64];
 
-    const functionBody = [...localsDeclaration, ...instructions, 0x0b];
+    const functionBody = [
+        ...localsDeclaration,
+        ...instructions,
+        0x0b
+    ];
 
     const codeSection = createSection(10, [
         1,
