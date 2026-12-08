@@ -2,17 +2,16 @@
 // @ts-check
 
 /**
- * Quản lý trạng thái dùng chung trong một lần biên dịch WASM.
- *
- * Context này quản lý:
- * - Các input được JavaScript đánh giá trước khi gọi WASM.
- * - Các hàm JavaScript được WASM import.
- * - Các biến cục bộ của hàm WASM.
- *
- * @class
+ * Quản lý trạng thái trong một lần biên dịch WASM.
  */
 class CompilationContext {
-    constructor() {
+    /**
+     * @param {(value: number) => number[]} encodeU32
+     */
+    constructor(encodeU32) {
+        /** @type {(value: number) => number[]} */
+        this.encodeU32 = encodeU32;
+
         /** @type {Array<*>} */
         this.inputs = [];
 
@@ -24,8 +23,7 @@ class CompilationContext {
     }
 
     /**
-     * Cấp phát một biến cục bộ mới.
-     *
+     * Cấp phát biến cục bộ mới.
      * @returns {number}
      */
     newLocal() {
@@ -33,9 +31,7 @@ class CompilationContext {
     }
 
     /**
-     * Đăng ký một hàm JavaScript import.
-     * Không đăng ký trùng tên.
-     *
+     * Đăng ký hàm JavaScript import, không trùng tên.
      * @param {string} name
      * @returns {number}
      */
@@ -51,65 +47,43 @@ class CompilationContext {
     }
 
     /**
-     * Giải quyết các token sau khi đã biết số lượng input.
-     *
+     * Giải quyết các token thành byte WASM.
      * @param {Array<*>} rawInstructions
      * @returns {number[]}
      */
-    
-constructor(encodeU32) {
-    /** @type {(value: number) => number[]} */
-    this.encodeU32 = encodeU32;
+    resolveTokens(rawInstructions) {
+        const instructions = [];
 
-    /** @type {Array<*>} */
-    this.inputs = [];
-
-    /** @type {string[]} */
-    this.hostImports = [];
-
-    /** @type {number} */
-    this.localCount = 0;
-}
-
-/**
- * @param {Array<*>} rawInstructions
- * @returns {number[]}
- */
-resolveTokens(rawInstructions) {
-    const instructions = [];
-
-    for (const token of rawInstructions) {
-        if (typeof token === 'number') {
-            instructions.push(token);
-        } else if ('param' in token) {
-            instructions.push(...this.encodeU32(token.param));
-        } else if ('local' in token) {
-            instructions.push(...this.encodeU32(
-                this.inputs.length + token.local
-            ));
-        } else {
-            instructions.push(...this.encodeU32(token.import));
+        for (const token of rawInstructions) {
+            if (typeof token === 'number') {
+                instructions.push(token);
+            } else if ('param' in token) {
+                instructions.push(...this.encodeU32(token.param));
+            } else if ('local' in token) {
+                instructions.push(...this.encodeU32(
+                    this.inputs.length + token.local
+                ));
+            } else {
+                instructions.push(...this.encodeU32(token.import));
+            }
         }
+
+        return instructions;
     }
 
-    return instructions;
-}
-
     /**
-     * Tạo phần khai báo biến cục bộ trong WASM function body.
-     *
+     * Tạo phần khai báo biến cục bộ WASM.
      * @param {number} f64Type
-     * @param {(value: number) => number[]} encodeU32
      * @returns {number[]}
      */
-    getLocalsDeclaration(f64Type, encodeU32) {
+    getLocalsDeclaration(f64Type) {
         if (this.localCount === 0) {
             return [0];
         }
 
         return [
             1,
-            ...encodeU32(this.localCount),
+            ...this.encodeU32(this.localCount),
             f64Type
         ];
     }
