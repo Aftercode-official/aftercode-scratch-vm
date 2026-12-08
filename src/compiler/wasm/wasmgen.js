@@ -427,8 +427,23 @@ const generateExpression = (root, options) => {
         return null;
     }
 
-    // Resolve tokens now that the parameter count is known.
-    const instructions = context.resolveTokens(rawInstructions);
+// Resolve tokens now that the parameter count is known.
+const instructions = context.resolveTokens(rawInstructions);
+
+// Comparisons and logic return i32.
+// Numeric expressions return f64.
+const returnsBoolean =
+    has(COMPARISON_OPERATION_CODES, root.opcode) ||
+    isLogicOperation(root);
+
+// Build the WebAssembly module.
+const bytes = buildModule({
+    inputCount: inputs.length,
+    localCount: context.localCount,
+    instructions,
+    returnsBoolean,
+    hostImports
+});
 
 // Build the WebAssembly module.
 const bytes = buildModule({
