@@ -45,9 +45,6 @@ const {
 
 const {
     I32_EQZ,
-    I32_AND,
-    I32_OR,
-    I32_XOR,
     OPERATION_CODES,
     EXTENDABLE_OPERATION_CODES,
     UNARY_OPERATION_CODES,
@@ -57,9 +54,7 @@ const {
     HOST_UNARY_OPERATIONS,
     HOST_BINARY_OPERATIONS,
     HOST_ARITY,
-    HOST_TYPE_INDEX,
-    PURE_INPUT_OPCODES,
-    PURE_CAST_OPCODES
+    HOST_TYPE_INDEX
 } = require('./registry/opcode-registry');
 
 /**
@@ -68,26 +63,6 @@ const {
  * @returns {boolean}
  */
 const has = (table, opcode) => Object.prototype.hasOwnProperty.call(table, opcode);
-
-/**
- * Generate a WebAssembly module for a binary f64 operation.
- *
- * The generated module exports:
- * run(left: f64, right: f64): f64
- *
- * @param {string} opcode
- * @returns {Uint8Array|null}
- */
-
-/**
- * @typedef {object} WasmExpression
- * @property {Uint8Array} bytes Module bytes.
- * @property {string} base64 Module bytes as base64 (cheap to embed and to use as a cache key).
- * @property {Array<*>} inputs IR nodes that JavaScript must evaluate and pass in, in order.
- * @property {boolean} returnsBoolean True when run() returns i32 0/1 for a Boolean block.
- * @property {string[]} hostImports Names of host functions the module imports.
- */
-
 /**
  * Generate a WebAssembly module from a numeric IR expression.
  *
