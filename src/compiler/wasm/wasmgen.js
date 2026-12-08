@@ -444,16 +444,7 @@ const bytes = buildModule({
     returnsBoolean,
     hostImports
 });
-
-// Build the WebAssembly module.
-const bytes = buildModule({
-    inputCount: inputs.length,
-    localCount: context.localCount,
-    instructions,
-    returnsBoolean,
-    hostImports
-});
-
+    
     return {
         bytes,
         base64: encodeBase64(bytes),
