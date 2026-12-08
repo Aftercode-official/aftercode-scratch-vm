@@ -33,15 +33,15 @@ const {
 const {
     F64,
     I32,
-    MODULE_HEADER,
     encodeU32,
-    createSection,
-    encodeName,
     encodeFloat64,
     encodeBase64,
     decodeBase64
 } = require('./core/wasm-binary');
 const CompilationContext = require('./core/compilation-context');
+const {
+    buildModule
+} = require('./core/module-builder');
 const {
     I32_EQZ,
     OPERATION_CODES,
@@ -51,9 +51,7 @@ const {
     LOGIC_BINARY_CODES,
     LOGIC_EXTENDABLE_CODES,
     HOST_UNARY_OPERATIONS,
-    HOST_BINARY_OPERATIONS,
-    HOST_ARITY,
-    HOST_TYPE_INDEX
+    HOST_BINARY_OPERATIONS
 } = require('./registry/opcode-registry');
 
 /**
@@ -432,79 +430,14 @@ const generateExpression = (root, options) => {
     // Resolve tokens now that the parameter count is known.
     const instructions = context.resolveTokens(rawInstructions);
 
-    // Comparisons and logic return i32. Numeric expressions return f64.
-    const returnsBoolean =
-        has(COMPARISON_OPERATION_CODES, root.opcode) ||
-        isLogicOperation(root);
-
-    const resultType = returnsBoolean ? I32 : F64;
-
-    const mainType = [
-        0x60,
-        ...encodeU32(inputs.length),
-        ...new Array(inputs.length).fill(F64),
-        1,
-        resultType
-    ];
-
-    // Types: main function, then (f64)->f64 and (f64,f64)->f64 for host imports.
-    const types = hostImports.length === 0 ?
-        [mainType] :
-        [
-            mainType,
-            [0x60, 1, F64, 1, F64],
-            [0x60, 2, F64, F64, 1, F64]
-        ];
-
-    const typeSection = createSection(1, [
-        ...encodeU32(types.length),
-        ...types.flat()
-    ]);
-
-    const importSection = hostImports.length === 0 ?
-        [] :
-        createSection(2, [
-            ...encodeU32(hostImports.length),
-            ...hostImports.flatMap(name => [
-                ...encodeName('h'),
-                ...encodeName(name),
-                0x00, // function import
-                HOST_TYPE_INDEX[/** @type {1|2} */ (HOST_ARITY[name] || 1)]
-            ])
-        ]);
-
-    const functionSection = createSection(3, [1, 0]);
-
-    // The main function comes after all imported functions.
-    const exportSection = createSection(7, [
-        1,
-        ...encodeName('run'),
-        0,
-        ...encodeU32(hostImports.length)
-    ]);
-
-    const localsDeclaration = context.getLocalsDeclaration(F64);
-
-    const functionBody = [
-        ...localsDeclaration,
-        ...instructions,
-        0x0b
-    ];
-
-    const codeSection = createSection(10, [
-        1,
-        ...encodeU32(functionBody.length),
-        ...functionBody
-    ]);
-
-    const bytes = new Uint8Array([
-        ...MODULE_HEADER,
-        ...typeSection,
-        ...importSection,
-        ...functionSection,
-        ...exportSection,
-        ...codeSection
-    ]);
+// Build the WebAssembly module.
+const bytes = buildModule({
+    inputCount: inputs.length,
+    localCount: context.localCount,
+    instructions,
+    returnsBoolean,
+    hostImports
+});
 
     return {
         bytes,
