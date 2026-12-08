@@ -23,6 +23,10 @@
 const {InputOpcode, InputType} = require('../enums');
 
 const {
+    generateBinaryOperation
+} = require('./generators/binary-operation');
+
+const {
     F64,
     I32,
     MODULE_HEADER,
@@ -93,39 +97,6 @@ const isLogicOperation = node => Boolean(node) && (
  * @param {string} opcode
  * @returns {Uint8Array|null}
  */
-const generateBinaryOperation = opcode => {
-    const wasmOpcode = OPERATION_CODES[opcode];
-
-    if (typeof wasmOpcode !== 'number') {
-        return null;
-    }
-
-    // Type: (f64, f64) -> f64
-    const typeSection = createSection(1, [1, 0x60, 2, F64, F64, 1, F64]);
-
-    // One function using type index 0.
-    const functionSection = createSection(3, [1, 0]);
-
-    // Export the function as "run".
-    const exportSection = createSection(7, [1, ...encodeName('run'), 0, 0]);
-
-    // local.get 0, local.get 1, operation, end
-    const functionBody = [0, 0x20, 0, 0x20, 1, wasmOpcode, 0x0b];
-
-    const codeSection = createSection(10, [
-        1,
-        functionBody.length,
-        ...functionBody
-    ]);
-
-    return new Uint8Array([
-        ...MODULE_HEADER,
-        ...typeSection,
-        ...functionSection,
-        ...exportSection,
-        ...codeSection
-    ]);
-};
 
 /**
  * @typedef {object} WasmExpression
