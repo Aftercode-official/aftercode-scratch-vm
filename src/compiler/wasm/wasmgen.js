@@ -23,6 +23,11 @@
 const {InputOpcode, InputType} = require('../enums');
 
 const {
+    isPureInput,
+    isLogicOperation
+} = require('./analysis/expression-classifier');
+
+const {
     generateBinaryOperation
 } = require('./generators/binary-operation');
 
@@ -63,30 +68,6 @@ const {
  * @returns {boolean}
  */
 const has = (table, opcode) => Object.prototype.hasOwnProperty.call(table, opcode);
-
-/**
- * Whether an input can be read ahead of time without changing behavior.
- * @param {*} node
- * @returns {boolean}
- */
-const isPureInput = node => {
-    if (!node || !node.inputs) return false;
-    if (node.opcode === InputOpcode.CONSTANT) return true;
-    if (PURE_INPUT_OPCODES.has(node.opcode)) return true;
-    if (PURE_CAST_OPCODES.has(node.opcode)) return isPureInput(node.inputs.target);
-    return false;
-};
-
-/**
- * Whether a node is a Boolean operation that the logic tier compiles.
- * @param {*} node
- * @returns {boolean}
- */
-const isLogicOperation = node => Boolean(node) && (
-    node.opcode === InputOpcode.OP_NOT ||
-    has(LOGIC_BINARY_CODES, node.opcode) ||
-    has(LOGIC_EXTENDABLE_CODES, node.opcode)
-);
 
 /**
  * Generate a WebAssembly module for a binary f64 operation.
