@@ -1,4 +1,3 @@
-
 // @ts-check
 
 /**
@@ -82,9 +81,6 @@ const generateExpression = (root, options) => {
     // A logic expression reads all its inputs before WASM runs, so every
     // input must be pure or JavaScript's short-circuiting would be lost.
     const requirePureInputs = logic && isLogicOperation(root);
-
-    /** @type {number|{local: number}|{param: number}|{import: number}} */
-    const Token = {};
 
     /** @type {CompilationContext} */
     const context = new CompilationContext(encodeU32);
@@ -436,19 +432,6 @@ const generateExpression = (root, options) => {
     // Resolve tokens now that the parameter count is known.
     const instructions = context.resolveTokens(rawInstructions);
 
-    for (const token of /** @type {Array<*>} */ (rawInstructions)) {
-        if (typeof token === 'number') {
-            instructions.push(token);
-        } else if ('param' in token) {
-            instructions.push(...encodeU32(token.param));
-        } else if ('local' in token) {
-            instructions.push(...encodeU32(inputs.length + token.local));
-        } else {
-            // Host imports occupy the first function indexes.
-            instructions.push(...encodeU32(token.import));
-        }
-    }
-
     // Comparisons and logic return i32. Numeric expressions return f64.
     const returnsBoolean =
         has(COMPARISON_OPERATION_CODES, root.opcode) ||
@@ -501,8 +484,6 @@ const generateExpression = (root, options) => {
     ]);
 
     const localsDeclaration = context.getLocalsDeclaration(F64);
-        [0] :
-        [1, ...encodeU32(localCount), F64];
 
     const functionBody = [
         ...localsDeclaration,
