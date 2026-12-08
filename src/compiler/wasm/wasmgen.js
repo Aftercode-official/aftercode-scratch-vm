@@ -42,7 +42,7 @@ const {
     encodeBase64,
     decodeBase64
 } = require('./core/wasm-binary');
-
+const CompilationContext = require('./core/compilation-context');
 const {
     I32_EQZ,
     OPERATION_CODES,
@@ -83,38 +83,17 @@ const generateExpression = (root, options) => {
     // input must be pure or JavaScript's short-circuiting would be lost.
     const requirePureInputs = logic && isLogicOperation(root);
 
-    /** @type {Array<*>} */
-    const inputs = [];
+    /** @type {number|{local: number}|{param: number}|{import: number}} */
+    const Token = {};
 
-    /** @type {string[]} */
-    const hostImports = [];
+    /** @type {CompilationContext} */
+    const context = new CompilationContext(encodeU32);
 
-    let localCount = 0;
+    const inputs = context.inputs;
+    const hostImports = context.hostImports;
 
-    /**
-     * Local variables are addressed after the parameters, whose count is only
-     * known at the end, so they are emitted as {local: n} tokens and resolved later.
-     *
-     * @typedef {number|{local: number}|{param: number}|{import: number}} Token
-     */
-
-    /** @returns {number} */
-    const newLocal = () => localCount++;
-
-    /**
-     * @param {string} name
-     * @returns {number}
-     */
-    const importIndex = name => {
-        let index = hostImports.indexOf(name);
-
-        if (index < 0) {
-            index = hostImports.length;
-            hostImports.push(name);
-        }
-
-        return index;
-    };
+    const newLocal = () => context.newLocal();
+    const importIndex = name => context.importIndex(name);
 
     /**
      * @param {*} node
@@ -146,10 +125,7 @@ const generateExpression = (root, options) => {
     };
 
     /**
-     * Generate instructions for a Boolean expression (leaves an i32).
-     *
-     * @param {*} node
-     * @returns {Token[]|null}
+     * @typedef {number|{local: number}|{param: number}|{import: number}} Token
      */
     const generateBoolean = node => {
         if (!node || typeof node.isAlwaysType !== 'function' || !node.inputs) {
@@ -458,7 +434,7 @@ const generateExpression = (root, options) => {
     }
 
     // Resolve tokens now that the parameter count is known.
-    const instructions = [];
+    const instructions = context.resolveTokens(rawInstructions);
 
     for (const token of /** @type {Array<*>} */ (rawInstructions)) {
         if (typeof token === 'number') {
@@ -524,7 +500,7 @@ const generateExpression = (root, options) => {
         ...encodeU32(hostImports.length)
     ]);
 
-    const localsDeclaration = localCount === 0 ?
+    const localsDeclaration = context.getLocalsDeclaration(F64);
         [0] :
         [1, ...encodeU32(localCount), F64];
 
