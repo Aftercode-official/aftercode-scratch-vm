@@ -1,3 +1,4 @@
+
 // @ts-check
 
 /**
@@ -58,8 +59,7 @@ const generateInstructions = node => {
         if (node.operator === '-') {
             return [
                 ...value,
-                ...encodeFloat64(-1),
-                0xa2
+                0x9a // f64.neg
             ];
         }
 
