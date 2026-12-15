@@ -31,8 +31,6 @@ const {
 } = require('./generators/binary-operation');
 
 const {
-    F64,
-    I32,
     encodeU32,
     encodeFloat64,
     encodeBase64,
@@ -143,7 +141,7 @@ const generateExpression = (root, options) => {
 
             const left = generateInstructions(leftNode);
             const right = generateInstructions(rightNode);
-
+            // eslint-disable-next-line no-use-before-define
             return left && right && [
                 ...left,
                 ...right,
