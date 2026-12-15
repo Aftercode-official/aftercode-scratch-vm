@@ -2,19 +2,23 @@
 // @ts-check
 
 /**
- * Aftercode JS2WASM AST Code Generator
+ * JS2WASM AST Code Generator
  *
- * Compiles supported numeric JavaScript AST expressions
- * into real WebAssembly binary modules.
- *
- * Initial support:
+ * Supports:
  * - Numeric literals
+ * - Identifiers as WASM parameters
  * - Unary + and -
  * - Binary +, -, *, /
  */
 
-const {encodeFloat64} = require('../wasm/core/wasm-binary');
-const {buildModule} = require('../wasm/core/module-builder');
+const {
+    encodeFloat64,
+    encodeU32
+} = require('../wasm/core/wasm-binary');
+
+const {
+    buildModule
+} = require('../wasm/core/module-builder');
 
 const BINARY_CODES = Object.freeze({
     '+': 0xa0,
@@ -24,12 +28,53 @@ const BINARY_CODES = Object.freeze({
 });
 
 /**
- * Generate WASM instructions from an AST.
+ * Collect unique identifiers in left-to-right order.
+ *
+ * @param {*} ast
+ * @returns {string[]}
+ */
+const collectIdentifiers = ast => {
+    const identifiers = [];
+    const seen = new Set();
+
+    const visit = node => {
+        if (!node || typeof node !== 'object') {
+            return;
+        }
+
+        if (node.type === 'Identifier') {
+            if (!seen.has(node.name)) {
+                seen.add(node.name);
+                identifiers.push(node.name);
+            }
+
+            return;
+        }
+
+        if (node.type === 'UnaryExpression') {
+            visit(node.argument);
+            return;
+        }
+
+        if (node.type === 'BinaryExpression') {
+            visit(node.left);
+            visit(node.right);
+        }
+    };
+
+    visit(ast);
+
+    return identifiers;
+};
+
+/**
+ * Generate WASM instructions.
  *
  * @param {*} node
+ * @param {Map<string, number>} parameters
  * @returns {number[]|null}
  */
-const generateInstructions = node => {
+const generateInstructions = (node, parameters = new Map()) => {
     if (!node || typeof node !== 'object') {
         return null;
     }
@@ -45,8 +90,21 @@ const generateInstructions = node => {
 
         return encodeFloat64(node.value);
 
+    case 'Identifier': {
+        if (!parameters.has(node.name)) {
+            return null;
+        }
+
+        const index = parameters.get(node.name);
+
+        return [
+            0x20,
+            ...encodeU32(index)
+        ];
+    }
+
     case 'UnaryExpression': {
-        const value = generateInstructions(node.argument);
+        const value = generateInstructions(node.argument, parameters);
 
         if (!value) {
             return null;
@@ -73,8 +131,8 @@ const generateInstructions = node => {
             return null;
         }
 
-        const left = generateInstructions(node.left);
-        const right = generateInstructions(node.right);
+        const left = generateInstructions(node.left, parameters);
+        const right = generateInstructions(node.right, parameters);
 
         if (!left || !right) {
             return null;
@@ -93,20 +151,26 @@ const generateInstructions = node => {
 };
 
 /**
- * Compile an ESTree expression into a WebAssembly module.
+ * Compile an AST into a WebAssembly module.
  *
  * @param {*} ast
  * @returns {Uint8Array|null}
  */
 const generateAST = ast => {
-    const instructions = generateInstructions(ast);
+    const identifiers = collectIdentifiers(ast);
+
+    const parameters = new Map(
+        identifiers.map((name, index) => [name, index])
+    );
+
+    const instructions = generateInstructions(ast, parameters);
 
     if (!instructions) {
         return null;
     }
 
     return buildModule({
-        inputCount: 0,
+        inputCount: identifiers.length,
         localCount: 0,
         instructions,
         returnsBoolean: false,
@@ -116,5 +180,6 @@ const generateAST = ast => {
 
 module.exports = {
     generateAST,
-    generateInstructions
+    generateInstructions,
+    collectIdentifiers
 };
