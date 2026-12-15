@@ -4,16 +4,8 @@
 /**
  * Aftercode JS2WASM Runtime
  *
- * Keeps the legacy Scratch WASM API while adding
- * direct JavaScript expression-to-WASM compilation.
- *
- * Initial supported JavaScript:
- * - Numeric literals
- * - Unary + and -
- * - Binary +, -, *, /
- *
- * Unsupported expressions return undefined,
- * allowing JavaScript fallback.
+ * Maintains the legacy Scratch WASM API and adds
+ * JavaScript expression-to-WASM compilation.
  */
 
 const LegacyWASMRuntime = require('../wasm/wasmruntime');
@@ -25,7 +17,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
     constructor () {
         super();
 
-        /** @type {Map<string, {bytes: Uint8Array, inputs: Array<*>}>} */
+        /** @type {Map<string, {bytes: Uint8Array, inputs: string[]}>} */
         this.sourceCache = new Map();
 
         /** @type {Set<string>} */
@@ -33,10 +25,10 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
     }
 
     /**
-     * Compile a JavaScript expression into WASM.
+     * Compile a JavaScript expression.
      *
      * @param {string} source
-     * @returns {{bytes: Uint8Array, inputs: Array<*>}|undefined}
+     * @returns {{bytes: Uint8Array, inputs: string[]}|undefined}
      */
     compileSourceSync (source) {
         if (
@@ -66,6 +58,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
                 return undefined;
             }
 
+            const inputs = codegen.collectIdentifiers(analysis.expression);
             const bytes = codegen.generateAST(analysis.expression);
 
             if (
@@ -78,7 +71,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
 
             const expression = {
                 bytes,
-                inputs: []
+                inputs
             };
 
             this.sourceCache.set(source, expression);
@@ -91,15 +84,13 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
     }
 
     /**
-     * Compile and execute a JavaScript expression using WASM.
-     *
-     * Returns undefined when WASM cannot handle the expression.
-     * The caller must then use its normal JavaScript path.
+     * Compile and execute a JavaScript expression.
      *
      * @param {string} source
+     * @param {Object|Array<number>} [values]
      * @returns {number|undefined}
      */
-    runSourceSync (source) {
+    runSourceSync (source, values = {}) {
         if (!this.enabled) {
             return undefined;
         }
@@ -110,11 +101,36 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
             return undefined;
         }
 
-        return this.runExpressionSync(expression, []);
+        let argumentsList;
+
+        if (Array.isArray(values)) {
+            argumentsList = values;
+        } else if (values && typeof values === 'object') {
+            argumentsList = expression.inputs.map(
+                name => values[name]
+            );
+        } else {
+            return undefined;
+        }
+
+        if (
+            argumentsList.length !== expression.inputs.length ||
+            argumentsList.some(value =>
+                typeof value !== 'number' ||
+                !Number.isFinite(value)
+            )
+        ) {
+            return undefined;
+        }
+
+        return this.runExpressionSync(
+            expression,
+            argumentsList
+        );
     }
 
     /**
-     * Clear both legacy and JS2WASM caches.
+     * Clear legacy and JS2WASM caches.
      */
     clearCache () {
         super.clearCache();
