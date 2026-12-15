@@ -141,7 +141,13 @@ const tokenize = source => {
             continue;
         }
 
-        const punctuator = PUNCTUATORS.find(candidate => source.startsWith(candidate, i));
+        let punctuator = null;
+        for (const candidate of PUNCTUATORS) {
+            if (source.startsWith(candidate, i)) {
+                punctuator = candidate;
+                break;
+            }
+        }
         if (!punctuator) {
             throw new JS2WasmSyntaxError(`Unexpected character ${JSON.stringify(ch)}`, i);
         }
@@ -271,7 +277,7 @@ class Parser {
             const token = this.peek();
             if (token.type !== 'punct') break;
             const precedence = BINARY_PRECEDENCE[token.value];
-            if (precedence === undefined || precedence < minPrecedence) break;
+            if (typeof precedence === 'undefined' || precedence < minPrecedence) break;
 
             this.next();
             const right = this.parseBinary(precedence + 1);
