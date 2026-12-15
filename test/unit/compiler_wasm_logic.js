@@ -23,7 +23,7 @@ const compare = (opcode, left, right) => boolean(opcode, {left, right});
 /**
  * Create a JavaScript generator for WASM logic tests.
  * @param {boolean} extended Whether extended WASM operations are enabled.
- * @returns {{generator: JSGenerator, runtime: object, counter: object}}
+ * @returns {{generator: JSGenerator, runtime: object, counter: object}} The generator and its test runtime state.
  */
 const createGenerator = extended => {
     const wasmRuntime = new WASMRuntime();
