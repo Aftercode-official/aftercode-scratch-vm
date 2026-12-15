@@ -201,10 +201,10 @@ class Scratch3MotionBlocks {
         const stageWidth = this.runtime.stageWidth;
         const stageHeight = this.runtime.stageHeight;
 
-        const distLeft = Math.max(0, stageWidth / 2 + bounds.left);
-        const distTop = Math.max(0, stageHeight / 2 - bounds.top);
-        const distRight = Math.max(0, stageWidth / 2 - bounds.right);
-        const distBottom = Math.max(0, stageHeight / 2 + bounds.bottom);
+        const distLeft = Math.max(0, (stageWidth / 2) + bounds.left);
+        const distTop = Math.max(0, (stageHeight / 2) - bounds.top);
+        const distRight = Math.max(0, (stageWidth / 2) - bounds.right);
+        const distBottom = Math.max(0, (stageHeight / 2) + bounds.bottom);
         // Find the nearest edge.
         let nearestEdge = '';
         let minDist = Infinity;
