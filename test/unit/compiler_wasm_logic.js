@@ -21,8 +21,9 @@ const boolean = (opcode, inputs) => new IntermediateInput(
 const compare = (opcode, left, right) => boolean(opcode, {left, right});
 
 /**
- * Build a generator. `extended` toggles runtime.wasmOptions.extended.
- * Counts how many times WASM actually produced a result.
+ * Create a JavaScript generator for WASM logic tests.
+ * @param {boolean} extended Whether extended WASM operations are enabled.
+ * @returns {{generator: JSGenerator, runtime: object, counter: object}}
  */
 const createGenerator = extended => {
     const wasmRuntime = new WASMRuntime();
