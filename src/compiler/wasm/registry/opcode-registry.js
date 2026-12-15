@@ -99,14 +99,14 @@ const PURE_INPUT_OPCODES = new Set([
     InputOpcode.LOOKS_COSTUME_NUMBER,
     InputOpcode.LOOKS_BACKDROP_NUMBER,
     InputOpcode.SOUND_VOLUME
-].filter(opcode => opcode !== undefined));
+].filter(opcode => typeof opcode !== 'undefined'));
 
 /** Casts that are pure when their input is pure. */
 const PURE_CAST_OPCODES = new Set([
     InputOpcode.CAST_NUMBER,
     InputOpcode.CAST_NUMBER_OR_NAN,
     InputOpcode.CAST_NUMBER_INDEX
-].filter(opcode => opcode !== undefined));
+].filter(opcode => typeof opcode !== 'undefined'));
 
 module.exports = {
     I32_EQZ,
