@@ -6,7 +6,7 @@ const ArgumentType = require('../extension-support/argument-type');
 const Blocks = require('./blocks');
 const BlocksRuntimeCache = require('./blocks-runtime-cache');
 
-const WASMRuntime = require('../compiler/wasm/wasmruntime');
+const WASMRuntime = require('../compiler/js2wasm/runtime');
 
 const BlockType = require('../extension-support/block-type');
 const Profiler = require('./profiler');
