@@ -28,7 +28,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
      * Compile a JavaScript expression.
      *
      * @param {string} source
-     * @returns {{bytes: Uint8Array, inputs: string[]}|undefined}
+     * @returns {{bytes: Uint8Array, inputs: string[]}|void 0}
      */
     compileSourceSync (source) {
         if (
@@ -36,7 +36,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
             !this.isSupported() ||
             typeof source !== 'string'
         ) {
-            return undefined;
+            return void 0;
         }
 
         const cached = this.sourceCache.get(source);
@@ -46,7 +46,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
         }
 
         if (this.failedSources.has(source)) {
-            return undefined;
+            return void 0;
         }
 
         try {
@@ -55,7 +55,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
 
             if (!analysis.supported || !analysis.expression) {
                 this.failedSources.add(source);
-                return undefined;
+                return void 0;
             }
 
             const inputs = codegen.collectIdentifiers(analysis.expression);
@@ -66,7 +66,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
                 !WebAssembly.validate(bytes)
             ) {
                 this.failedSources.add(source);
-                return undefined;
+                return void 0;
             }
 
             const expression = {
@@ -79,7 +79,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
             return expression;
         } catch (error) {
             this.failedSources.add(source);
-            return undefined;
+            return void 0;
         }
     }
 
@@ -88,17 +88,17 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
      *
      * @param {string} source
      * @param {Object|Array<number>} [values]
-     * @returns {number|undefined}
+     * @returns {number|void 0}
      */
     runSourceSync (source, values = {}) {
         if (!this.enabled) {
-            return undefined;
+            return void 0;
         }
 
         const expression = this.compileSourceSync(source);
 
         if (!expression) {
-            return undefined;
+            return void 0;
         }
 
         let argumentsList;
@@ -110,7 +110,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
                 name => values[name]
             );
         } else {
-            return undefined;
+            return void 0;
         }
 
         if (
@@ -120,7 +120,7 @@ class JS2WASMRuntime extends LegacyWASMRuntime {
                 !Number.isFinite(value)
             )
         ) {
-            return undefined;
+            return void 0;
         }
 
         return this.runExpressionSync(
