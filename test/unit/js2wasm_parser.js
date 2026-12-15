@@ -4,8 +4,10 @@ const test = require('tap').test;
 const {parseExpression, JS2WasmSyntaxError} = require('../../src/compiler/js2wasm/parser');
 
 /**
- * Evaluate an AST the way JavaScript would. Used to prove that the parser
- * builds the same tree JavaScript does (precedence and associativity).
+ * Evaluate an AST node using JavaScript semantics.
+ * @param {object} node AST node.
+ * @param {object} scope Variables available to the expression.
+ * @returns {*} Evaluated value.
  */
 const evaluate = (node, scope) => {
     switch (node.type) {
@@ -104,8 +106,10 @@ const INVALID = [
 test('Parser builds the same tree as JavaScript', t => {
     for (const source of VALID) {
         // eslint-disable-next-line no-new-func
-        const expected = new Function('a', 'b', 'c', 's', 'n', 'Math', `return (${source.replace(/\n/g, '\n')});`)
-            (scope.a, scope.b, scope.c, scope.s, scope.n, Math);
+        const expected = new Function(
+            'a', 'b', 'c', 's', 'n', 'Math',
+            `return (${source});`
+        )(scope.a, scope.b, scope.c, scope.s, scope.n, Math);
         const actual = evaluate(parseExpression(source), scope);
         t.ok(Object.is(actual, expected), `${JSON.stringify(source)} -> ${String(expected)}`);
     }
@@ -150,7 +154,7 @@ test('Parser agrees with JavaScript on random expressions', t => {
     // Small deterministic generator so failures are reproducible.
     let seed = 12345;
     const random = () => {
-        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        seed = ((seed * 1664525) + 1013904223) % 4294967296;
         return seed / 4294967296;
     };
     const pick = list => list[Math.floor(random() * list.length)];
