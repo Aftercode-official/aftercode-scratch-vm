@@ -9,7 +9,7 @@
  * allowing the caller to fall back to JavaScript.
  */
 
-const {generateBinaryOperation} = require('./wasmgen');
+const {generateBinaryOperation} = require('../js2wasm/codegen');
 const {decodeBase64} = require('./core/wasm-binary');
 const MathUtil = require('../../util/math-util');
 
